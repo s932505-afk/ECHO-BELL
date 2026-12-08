@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>迷你柏青哥 手機版</title>
+<meta name="claude:search" content="迷你柏青哥的手機版介面：全螢幕霧面玻璃機台，窗外是深邃宇宙或夜景光點。珠子自動持續發射，左右傾斜手機調整力道；底部有可點擊的持玉按鈕（增加 250／500／1000 顆，可當計時器）與不斷跳動的分數，點分數即暫停並開啟設定。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=Dela+Gothic+One&family=Outfit:wght@300;500;700&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 安靜、沉浸的掌上玩具
+   IDEA: 手裡拿著一片霧面玻璃，玻璃後面是宇宙；所有控制都收進三個按鈕
+   PICTURE: 盤面本身佔滿螢幕
+   COLOUR/TYPE: 宇宙深紫＋玻璃白＋淡紫光；數字用 Outfit 細體，中獎數字用 Dela Gothic One
+   LAYOUT: 上液晶、中盤面、下三格操作列；電腦上置中成手機寬度 */
+:root{color-scheme:dark;--glass:rgba(255,255,255,.09);--edge:rgba(255,255,255,.32);--mute:rgba(255,255,255,.66);--lav:#c8b6ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#05040d;color:#fff;font:15px/1.45 "Noto Sans TC",system-ui,sans-serif;overscroll-behavior:none}
+.gl{background:var(--glass);-webkit-backdrop-filter:blur(var(--blur,18px)) saturate(170%);backdrop-filter:blur(var(--blur,18px)) saturate(170%);border:1px solid var(--edge);box-shadow:0 18px 50px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.45)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="glass">
+<style>
+#scene{position:fixed;inset:0;z-index:-1}
+#scene canvas{position:absolute;inset:0;width:100%;height:100%}
+#scene::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(4,4,14,.3),rgba(4,4,14,.05) 40%,rgba(4,4,14,.25))}
+.app{position:fixed;inset:0;max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+</style>
+<div id="scene" aria-hidden="true"><canvas id="bokeh"></canvas></div>
+<main class="app">
+
+<style>
+.lcd{--glow:0;position:relative;padding:12px 16px 10px;border-radius:24px;text-align:center;background:rgba(6,8,22,.3);box-shadow:0 0 calc(var(--glow)*40px) calc(var(--glow)*5px) rgba(255,214,120,calc(var(--glow)*.75)),inset 0 1px 0 rgba(255,255,255,.4);border-color:color-mix(in srgb,var(--edge),#fff6d6 calc(var(--glow)*70%))}
+.lcd small{display:block;font:500 11px Outfit,sans-serif;letter-spacing:.18em;color:var(--mute)}
+/* 總分：每一位數字是一條 0～9 的直條，數字變動時整條往上捲動，所以分數會一直「流動」 */
+.odo{display:flex;justify-content:center;height:1.15em;overflow:hidden;font:300 46px/1.15 "Cormorant Garamond",Georgia,serif;font-variant-numeric:lining-nums tabular-nums;letter-spacing:.05em;
+  color:rgba(255,255,255,.66);-webkit-text-stroke:.3px rgba(255,255,255,.3);filter:drop-shadow(0 0 9px rgba(205,190,255,.45))}   /* 細緻的襯線字、半透明，像刻在玻璃上的字；字級會依位數自動縮放 */
+.dg{display:inline-block;height:1.15em;overflow:hidden}
+.strip{display:flex;flex-direction:column;transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.strip span{height:1.15em}
+.cm{opacity:.35;margin:0 -.06em}
+.hold{position:absolute;right:16px;bottom:12px;display:flex;gap:5px}
+.hold i{width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.16);transition:background .4s,box-shadow .4s}
+.hold i.on{background:rgba(228,220,255,.78);box-shadow:0 0 5px rgba(210,195,255,.7)}   /* 保留燈：四個極小的點，亮起時帶一點微光 */
+.msg{min-height:1.3em;font:15px/1.3 "Dela Gothic One","Noto Sans TC",sans-serif;color:#ffe9a8}
+.msg.reach{animation:blink .35s steps(2) infinite}
+@keyframes blink{50%{opacity:.3}}
+</style>
+<header class="lcd gl" aria-live="off">
+  <small>TOTAL SCORE</small>
+  <div id="odo" class="odo" aria-label="總分">0</div>
+  <div class="msg" id="msg" aria-live="polite"></div>
+  <div class="hold" aria-label="保留"><i></i><i></i><i></i><i></i></div>
+</header>
+
+<style>
+.stage{flex:1;min-height:0;display:grid;place-items:center}
+.cab{position:relative;padding:8px;border-radius:28px;overflow:hidden;background:rgba(255,255,255,.06)}
+.cab::after{content:"";position:absolute;inset:-20%;pointer-events:none;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.13) 47%,rgba(255,255,255,.04) 52%,transparent 60%)}
+.cab canvas{display:block;touch-action:none}
+.mode{position:absolute;top:12px;right:14px;font-size:12px;padding:3px 10px;border-radius:99px;opacity:0;transition:opacity .3s;background:rgba(255,232,160,.85);color:#3a2a00;font-weight:700}
+.mode.on{opacity:1}
+</style>
+<div class="stage"><section class="cab gl"><canvas id="cv" aria-label="柏青哥盤面"></canvas><div id="mode" class="mode"></div></section></div>
+
+<style>
+.dock{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:10px}
+.dock button,.dock .pill{font:inherit;color:#fff;border-radius:20px;min-height:62px;padding:8px 10px;text-align:center;cursor:pointer}
+.dock small{display:block;font-size:11px;letter-spacing:.04em;color:var(--mute)}
+.dock b{display:block;font:500 22px/1.15 Outfit,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#gain{font-weight:500;font-size:22px;transition:opacity .4s,color .3s}
+#gain.idle{opacity:.35}
+#gain.g1{color:#d9ccff;font-size:23px}
+#gain.g2{color:#efe8ff;font-size:24px;text-shadow:0 0 14px rgba(200,182,255,.9)}
+#gain.g3{color:#ffe7a6;font-size:24px;text-shadow:0 0 18px rgba(255,214,120,.95)}
+#gain.flash{animation:gflash .45s ease-out}
+@keyframes gflash{0%{transform:scale(1.35)}100%{transform:scale(1)}}
+#scoreBtn.pop{animation:pop .5s ease-out}
+@keyframes pop{30%{transform:scale(1.12);box-shadow:0 0 40px rgba(200,182,255,.7),inset 0 1px 0 rgba(255,255,255,.5)}}
+.dock .pill{cursor:default}
+button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
+</style>
+<footer class="dock">
+  <button id="ballsBtn" class="gl" type="button" aria-label="持玉，點擊增加"><small>持玉 ＋</small><b id="balls">250</b></button>
+  <button id="scoreBtn" class="gl" type="button" aria-label="得分，點擊暫停與設定"><small>得分 ‖</small><b id="gain" class="g0 idle">+0</b></button>
+  <div class="pill gl"><small>剩餘時間</small><b id="timeLeft">—</b></div>
+</footer>
+</main>
+
+<style>
+.scrim{position:fixed;inset:0;z-index:19;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .3s}
+.scrim.show{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:20;max-width:520px;margin:0 auto;max-height:82vh;overflow:auto;padding:20px 18px max(20px,env(safe-area-inset-bottom));border-radius:28px 28px 0 0;background:rgba(22,16,44,.55);transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.sheet.show{transform:none}
+.sheet h2{margin:0 0 4px;font-size:20px}
+.sheet .note{margin:0 0 14px;color:var(--mute);font-size:13px}
+.adds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.adds button{font:inherit;color:#fff;border-radius:18px;padding:14px 6px;cursor:pointer}
+.adds b{display:block;font:500 24px/1.1 Outfit,sans-serif}
+.adds small{color:var(--mute);font-size:12px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid rgba(255,255,255,.12)}
+.row>label:first-child{width:5.5em;color:var(--mute);font-size:14px}
+.row select,.row button,.file{font:inherit;font-size:15px;min-height:42px;border-radius:12px;border:1px solid var(--edge);background:rgba(255,255,255,.1);color:#fff;padding:0 12px;cursor:pointer;display:inline-flex;align-items:center}
+.row select option{color:#111;background:#fff}
+.row input[type=range]{flex:1;min-width:120px;accent-color:var(--lav);height:40px}
+.row select{flex:1}
+.chk{display:flex;align-items:center;gap:6px;font-size:14px}.chk input{width:18px;height:18px;accent-color:var(--lav)}
+.bfv{font:500 14px Outfit,sans-serif;white-space:nowrap}
+.hidefile{position:absolute;width:1px;height:1px;opacity:0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.st{padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.07)}
+.st span{display:block;font-size:11px;color:var(--mute)}.st b{font:500 16px Outfit,sans-serif;white-space:nowrap}
+.go{width:100%;margin-top:14px;min-height:50px;border-radius:16px;font:700 17px "Noto Sans TC",sans-serif;color:#1a1030;background:linear-gradient(90deg,#d9ccff,#bfe7ff);border:0;cursor:pointer}
+.secondary{width:100%;margin-top:8px;min-height:44px;border-radius:14px;font:inherit;color:#fff;background:transparent;border:1px solid var(--edge);cursor:pointer}
+</style>
+<div id="scrim" class="scrim"></div>
+<section id="ballSheet" class="sheet gl" role="dialog" aria-labelledby="ballTitle">
+  <h2 id="ballTitle">增加持玉</h2>
+  <p id="ballNote" class="note">用珠數決定想玩多久，也能當計時器。</p>
+  <div class="adds">
+    <button class="gl" type="button" data-add="250"><b>+250</b><small>約 2 分鐘</small></button>
+    <button class="gl" type="button" data-add="500"><b>+500</b><small>約 5 分鐘</small></button>
+    <button class="gl" type="button" data-add="1000"><b>+1000</b><small>約 10 分鐘</small></button>
+  </div>
+  <button class="secondary" type="button" data-close>先不用</button>
+</section>
+
+<section id="setSheet" class="sheet gl" role="dialog" aria-labelledby="setTitle">
+  <h2 id="setTitle">暫停中</h2>
+  <p class="note">調整完按「繼續」回到遊戲。</p>
+  <div class="row"><label for="sceneSel">窗外景色</label><select id="sceneSel"><option value="cosmos">深邃宇宙</option><option value="night">夜景光點</option><option value="photo" disabled>我的照片（請先載入）</option></select><label class="file" for="photoFile">載入照片</label><input type="file" id="photoFile" accept="image/*" class="hidefile"></div>
+  <div class="row"><label for="bgSel">背景音</label><select id="bgSel"><option value="off" selected>關閉</option><option value="ocean">海浪</option><option value="rain">雨</option><option value="white">白噪音</option><option value="pink">粉紅噪音</option><option value="brown">棕噪音</option><option value="file" disabled>自訂音檔</option></select><input type="range" id="bgVol" min="0" max="100" value="50" aria-label="背景音音量"></div>
+  <div class="row"><label for="bf">頌缽音高</label><input type="range" id="bf" min="0" max="1000" value="460"><span id="bfv" class="bfv">262 Hz（C4）</span><label class="chk"><input type="checkbox" id="snap" checked>對齊音階</label><button id="ding" type="button">試聽</button></div>
+  <div class="row"><label for="width">水滴寬度</label><input type="range" id="width" min="0" max="100" value="60"></div>
+  <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
+  <div class="stats" id="stats"></div>
+  <button class="go" type="button" data-close>繼續</button>
+</section>
+
+<style>
+.overlay{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:24px;background:rgba(5,4,14,.35);transition:opacity .5s}
+.overlay.gone{opacity:0;pointer-events:none}
+.overlay .card{max-width:380px;padding:28px 24px;border-radius:28px;text-align:center}
+.overlay h1{margin:0 0 10px;font:400 34px/1.1 "Dela Gothic One","Noto Sans TC",sans-serif}
+.overlay p{margin:0 0 8px;color:var(--mute)}
+.tilt{display:flex;justify-content:center;gap:18px;margin:16px 0 4px;font:500 14px Outfit,"Noto Sans TC",sans-serif}
+.tilt span{display:flex;flex-direction:column;align-items:center;gap:6px}
+.tilt i{width:28px;height:48px;border:2px solid rgba(255,255,255,.7);border-radius:7px}
+.tilt span:first-child i{transform:rotate(-18deg)}.tilt span:last-child i{transform:rotate(18deg)}
+#tiltNote{min-height:1.2em;font-size:13px;color:#ffe9a8}
+</style>
+<div id="startOv" class="overlay">
+  <div class="card gl">
+    <h1>迷你柏青哥</h1>
+    <p>珠子會自動發射。左右傾斜手機調整力道，建議戴耳機。</p>
+    <div class="tilt" aria-hidden="true"><span><i></i>力道小</span><span><i></i>力道大</span></div>
+    <button id="startBtn" class="go" type="button">開始</button>
+    <p id="tiltNote"></p>
+  </div>
+</div>
+
+<div hidden>
+  <input type="range" id="power" min="0" max="100" value="38"><span id="pw"></span>
+  <button id="fire" type="button"></button><input type="checkbox" id="auto" checked>
+  <select id="rate"><option value="150" selected>150</option></select>
+  <select id="odds"><option value="99" selected>99</option></select>
+  <button id="refill" type="button"></button>
+  <select id="look"><option value="classic">classic</option><option value="glass" selected>glass</option></select>
+  <input type="range" id="blur" min="0" max="40" value="18"><span id="blurV"></span>
+  <select id="timbre"><option value="water" selected>water</option></select>
+  <select id="rhythm"><option value="flow" selected>flow</option></select>
+  <input type="checkbox" id="rainOn" checked><input type="checkbox" id="t432">
+  <input type="file" id="wfile"><span id="wcount"></span>
+  <input type="file" id="bgFile"><span id="bgName"></span>
+  <div class="reel" id="r0"></div><div class="reel" id="r1"></div><div class="reel" id="r2"></div><i id="pdot"></i><b id="pwv"></b>
+</div>
+
+<script>
+
+{
+// ===== 基本設定 =====
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=360,H=560,G=0.12,R=4,PIN=2.6,SUB=4;   // 盤面尺寸、重力、珠子半徑、釘子半徑、每幀細分步數
+function fit(){const d=window.devicePixelRatio||1;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+fit();
+
+// ===== 盤面：釘子 =====
+const pins=[];
+for(let r=0;r<13;r++){
+  const y=100+r*26,off=r%2?15:0;
+  for(let x=25+off;x<=W-25;x+=30){
+    if(y>360&&Math.abs(x-180)<26)continue;      // 中央下方留通道給始動口
+    pins.push({x,y,n:Math.floor((12-r)/1.4)+(Math.round(x/30)%2)});  // n：這根釘子的音高（上方高、下方低）
+  }
+}
+pins.push({x:168,y:410,n:9},{x:192,y:410,n:9});          // 命釘：夾住始動口的兩根，開口寬度決定好不好進
+
+// ===== 盤面：入賞口 =====
+const pockets=[
+  {id:'start',x:180,y:432,w:20,pay:3},           // 始動口：給 3 顆並抽選
+  {id:'side',x:70,y:470,w:22,pay:3},             // 一般入賞口
+  {id:'side',x:290,y:470,w:22,pay:3},
+  {id:'attacker',x:180,y:505,w:96,pay:10}        // 大入賞口：只在大當たり時打開，每顆給 10
+];
+
+// ===== 遊戲狀態 =====
+const S={balls:250,start:250,fired:0,spins:0,hits:0,kakuhen:false,odds:99,queue:[],spin:null,jp:null,firing:false,cool:0};
+const balls=[];
+const $=id=>document.getElementById(id);
+const lcd=document.querySelector('.lcd'),power=$('power'),auto=$('auto'),rate=$('rate'),msg=$('msg'),reels=[$('r0'),$('r1'),$('r2')],holds=[...document.querySelectorAll('.hold i')];
+
+// ===== 音效：全部用 Web Audio 即時合成，不需要音檔 =====
+let amb=null,BOWL=261.63,TUNE=1,AC=null,master=null,verb=null,hall=null,noise=null,hitBudget=0,voices=0,bowls=0;
+const ripples=[];                                    // 頌缽的光波紋
+const bgVol=document.getElementById('bgVol'),WIDTH=document.getElementById('width'),rhythm=document.getElementById('rhythm'),timbre=document.getElementById('timbre'),rainOn=document.getElementById('rainOn');
+// ── 水琴窟水滴 ──
+// 研究重點：水滴聲來自水面下氣泡的振動，氣泡大小決定音高；水琴窟的甕體會放大特定共振頻率，
+// 在 1–5 kHz 有約 1.5–2 秒的餘韻。合成方式：①短促的「噗」— 頻率快速上滑（氣泡上浮）②甕內鐘般的餘韻。
+// 不凌亂的關鍵：每秒最多約 12 滴（間隔 ≥ 70 毫秒），音高取自頌缽主音的五聲音階，兩者永遠和諧。
+let lastDrop=0,nextSlot=0,vk=0;const vd=[Math.random(),Math.random(),Math.random()];
+// ── 讓水滴「耐聽又讓人放空」的設計 ──
+// ①1/f 旋律（Voss 法）：音高不是隨機亂跳，也不是死板重複，而是像說話般有起伏的旋律線
+//   三顆骰子：一顆每滴都換、一顆每 2 滴換、一顆每 4 滴換，加總決定音高 → 前後相關但會慢慢游移
+// ②呼吸般的節拍：以 1.6 秒為一循環、切成 8 格（每格 0.2 秒），水滴落在格點附近並保留微小誤差
+//   研究顯示「有規律但不死板」的循環最能引發 ASMR；完全規律反而效果較差
+// ③留白（間）：大約每 4 個循環有一次整段安靜，讓耳朵休息，也讓下一滴更有存在感
+function voss(){vk++;for(let j=0;j<3;j++)if(vk%(1<<j)===0)vd[j]=Math.random();return Math.min(9,Math.floor((vd[0]+vd[1]+vd[2])/3*10))}
+function waterDrop(p,sp,x){
+  if(!live())return;
+  const now=AC.currentTime,flow=rhythm.value==='flow';
+  let t,i,accent=1;
+  if(flow){
+    if(now<nextSlot)return;
+    const G=.2,slot=Math.ceil((now+.01)/G);           // 對齊到下一個格點
+    const cyc=Math.floor(slot/8),pos=slot%8;
+    if(cyc%4===3&&Math.random()<.7){nextSlot=(cyc+1)*8*G;return}   // 留白
+    t=slot*G+(Math.random()-.5)*.05;                  // ±25 毫秒的人味
+    nextSlot=slot*G+G*(Math.random()<.4?2:1);         // 有時跳過一格，疏密自然變化
+    if(pos===0)accent=1.25;                           // 每循環第一滴稍重，形成輕微的節拍感
+    i=voss();
+  }else{
+    if(now-lastDrop<.11+Math.random()*.08)return;lastDrop=now;t=now;i=p.n;
+  }
+  const f=BOWL*Math.pow(2,1+Math.floor(i/5)+SCALE[i%5]/12)*(.985+Math.random()*.03)*TUNE;
+  const w=WIDTH.value/100,g=Math.min(.075,.035+sp*.012)*accent;   // 力道對音量的影響變小，音量更平均
+  const pan=((x/W)*1.8-.9)*w,dest=AC.createBiquadFilter();  // 寬度可調；距離放遠一點，聲音更柔
+  dest.type='lowpass';dest.frequency.value=3200;dest.connect(out(pan,(.9-p.y/H*1.8)*w,-1,true,amb));   // 削掉刺耳高頻
+  const o=AC.createOscillator(),v=AC.createGain();
+  o.frequency.setValueAtTime(f*.62,t);o.frequency.exponentialRampToValueAtTime(f,t+.03);   // 氣泡上浮：音高快速上滑
+  v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g*.7,t+.006);v.gain.exponentialRampToValueAtTime(.0001,t+.09);   // 起音放軟
+  o.connect(v);v.connect(dest);o.start(t);o.stop(t+.11);
+  [[1,.45,1.7],[2.01,.12,.8]].forEach(([m,a,d])=>{              // 甕內共鳴：像鐘或古箏的尾音
+    const r=AC.createOscillator(),rv=AC.createGain();r.frequency.value=f*m;
+    rv.gain.setValueAtTime(0,t+.01);rv.gain.linearRampToValueAtTime(g*a,t+.025);rv.gain.exponentialRampToValueAtTime(.0001,t+d);
+    r.connect(rv);rv.connect(dest);r.start(t);r.stop(t+d+.05);
+  });
+}
+// ── 雨聲底層 ──
+// 粉紅雜訊（能量 ∝ 1/f，也就是「1/f ゆらぎ」的頻譜形狀），濾掉刺耳高頻；研究顯示低尖銳度的流水聲較受偏好。
+// 左右耳各用獨立一條，聽起來是包圍你的雨，而不是一個點。
+let rain=null,drift=0,rainT=0;
+function rainBed(){
+  const len=AC.sampleRate*4,m=AC.createChannelMerger(2),lp=AC.createBiquadFilter(),hp=AC.createBiquadFilter();
+  rain=AC.createGain();rain.gain.value=0;
+  for(let c=0;c<2;c++){
+    const b=AC.createBuffer(1,len,AC.sampleRate),d=b.getChannelData(0);
+    let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;           // Paul Kellet 粉紅雜訊濾波
+    for(let i=0;i<len;i++){const w=Math.random()*2-1;b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;d[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11;b6=w*.115926}
+    const src=AC.createBufferSource();src.buffer=b;src.loop=true;src.connect(m,0,c);src.start(0,c*1.7);
+  }
+  lp.type='lowpass';lp.frequency.value=2400;hp.type='highpass';hp.frequency.value=250;
+  m.connect(hp);hp.connect(lp);lp.connect(rain);rain.connect(amb);
+}
+function rainTick(){                                  // 目標音量＝珠子數量 × 緩慢的 1/f 式漂移
+  drift=Math.max(-1,Math.min(1,drift*.96+(Math.random()-.5)*.25));
+  const want=live()&&rainOn.checked?Math.min(1,balls.length/22)*.11*(.85+.15*drift):0;
+  rain.gain.setTargetAtTime(want,AC.currentTime,.6);
+}
+
+// ===== 背景音（海浪／雨／白噪音／粉紅噪音／棕噪音／自訂音檔）=====
+// 直接接主軌，不參與頌缽的壓低效果，音量只由滑桿決定
+let bg=null,bgBus=null,bgBuffer=null;
+function noiseBuf(kind,sec=6){                        // 產生立體聲雜訊：左右各自獨立，聽起來是一整片包圍你的聲音
+  const len=Math.floor(AC.sampleRate*sec),b=AC.createBuffer(2,len,AC.sampleRate);
+  for(let c=0;c<2;c++){
+    const d=b.getChannelData(c);let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,last=0;
+    for(let i=0;i<len;i++){
+      const w=Math.random()*2-1;
+      if(kind==='white')d[i]=w*.5;
+      else if(kind==='brown'){last=(last+.02*w)/1.02;d[i]=last*3.2}   // 棕噪音：低頻最多，像遠方的轟鳴
+      else{b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;d[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11;b6=w*.115926}
+    }
+    const f=Math.floor(AC.sampleRate*.05);           // 頭尾交叉淡化，循環接縫聽不出來
+    for(let i=0;i<f;i++){const k=i/f;d[i]=d[i]*k+d[len-f+i]*(1-k)}
+  }
+  return b;
+}
+function loopSrc(buf,dest,offset=0){const s2=AC.createBufferSource();s2.buffer=buf;s2.loop=true;s2.connect(dest);s2.start(0,offset);return s2}
+function filt(type,f,q=.7){const x=AC.createBiquadFilter();x.type=type;x.frequency.value=f;x.Q.value=q;return x}
+function startBg(kind){
+  stopBg();if(!AC||kind==='off')return;
+  const t=AC.currentTime,main=AC.createGain(),srcs=[];
+  main.gain.setValueAtTime(0,t);main.gain.linearRampToValueAtTime(1,t+2);main.connect(bgBus);   // 2 秒淡入
+  const B={main,srcs,voices:[],kind};
+  if(kind==='white'||kind==='pink'||kind==='brown'){
+    const g=AC.createGain(),lp=filt('lowpass',kind==='white'?9000:12000);
+    g.gain.value={white:.18,pink:.5,brown:.6}[kind];
+    srcs.push(loopSrc(noiseBuf(kind),lp));lp.connect(g);g.connect(main);
+  }else if(kind==='rain'){                            // 雨：粉紅雜訊打底＋高頻的細碎雨打聲
+    const body=AC.createGain(),hp=filt('highpass',350),lp=filt('lowpass',5000);body.gain.value=.45;
+    srcs.push(loopSrc(noiseBuf('pink'),hp));hp.connect(lp);lp.connect(body);body.connect(main);
+    const pat=AC.createGain(),bp=filt('bandpass',6000,.6);pat.gain.value=.05;
+    srcs.push(loopSrc(noiseBuf('white',4),bp,1.3));bp.connect(pat);pat.connect(main);
+  }else if(kind==='ocean'){                           // 海浪：兩組浪分在左右，各自不規則地湧上、退下
+    const brown=noiseBuf('brown'),pink=noiseBuf('pink');
+    [-.55,.55].forEach((pan,i)=>{
+      const pn=AC.createStereoPanner?AC.createStereoPanner():AC.createGain();if(pn.pan)pn.pan.value=pan;pn.connect(main);
+      const lp=filt('lowpass',350),g=AC.createGain();g.gain.value=.1;
+      srcs.push(loopSrc(brown,lp,i*2.1));lp.connect(g);g.connect(pn);
+      const fhp=filt('highpass',1800),foam=AC.createGain();foam.gain.value=0;   // 浪頭碎開的白沫聲
+      srcs.push(loopSrc(pink,fhp,i*1.7));fhp.connect(foam);foam.connect(pn);
+      B.voices.push({lp,g,foam,next:t+i*3.5});
+    });
+  }else if(kind==='file'&&bgBuffer){
+    const g=AC.createGain();g.gain.value=.8;srcs.push(loopSrc(bgBuffer,g));g.connect(main);
+  }
+  bg=B;
+}
+function stopBg(){
+  if(!bg)return;const t=AC.currentTime,b=bg;bg=null;
+  b.main.gain.cancelScheduledValues(t);b.main.gain.setValueAtTime(b.main.gain.value,t);b.main.gain.linearRampToValueAtTime(0,t+.8);
+  b.srcs.forEach(x=>x.stop(t+.9));
+}
+function bgTick(){                                    // 每一幀檢查：哪一組浪該湧上來了
+  if(!bg||bg.kind!=='ocean')return;
+  const t=AC.currentTime;
+  bg.voices.forEach(v=>{
+    if(t<v.next)return;
+    const D=6+Math.random()*6,pk=.55+Math.random()*.45;   // 一道浪 6～12 秒，大小不一
+    v.g.gain.cancelScheduledValues(t);v.g.gain.setTargetAtTime(pk,t,D*.17);v.g.gain.setTargetAtTime(.1,t+D*.45,D*.2);
+    v.lp.frequency.cancelScheduledValues(t);v.lp.frequency.setTargetAtTime(450+pk*1500,t,D*.17);v.lp.frequency.setTargetAtTime(330,t+D*.45,D*.2);
+    v.foam.gain.cancelScheduledValues(t);v.foam.gain.setTargetAtTime(pk*.22,t+D*.3,D*.07);v.foam.gain.setTargetAtTime(0,t+D*.48,D*.15);
+    v.next=t+D;
+  });
+}
+const sndBox=document.getElementById('snd'),vol=document.getElementById('vol');
+function impulse(sec,decay){                          // 自製殘響：一段逐漸衰減的雜訊，聽起來像玻璃空間
+  const r=AC.sampleRate,len=Math.floor(r*sec),b=AC.createBuffer(2,len,r);
+  for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,decay)}
+  return b;
+}
+function audio(){
+  if(!AC){try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    const comp=AC.createDynamicsCompressor();comp.threshold.value=-18;comp.connect(AC.destination);
+    master=AC.createGain();master.gain.value=vol.value/100;master.connect(comp);
+    amb=AC.createGain();amb.connect(master);
+    bgBus=AC.createGain();bgBus.gain.value=bgVol.value/100;bgBus.connect(master);   // 背景音直接接主軌：不受頌缽壓低影響，音量固定          // 環境軌：水滴＋雨聲；頌缽響起時會被暫時壓低
+    const conv=AC.createConvolver();conv.buffer=impulse(2.4,3.2);
+    verb=AC.createGain();verb.gain.value=.35;verb.connect(conv);conv.connect(master);
+    const big=AC.createConvolver();big.buffer=impulse(6,2.4);   // 頌缽專用的長殘響：約 6 秒的尾韻
+    hall=AC.createGain();hall.gain.value=.5;hall.connect(big);big.connect(master);
+    noise=AC.createBuffer(1,Math.floor(AC.sampleRate*2),AC.sampleRate);
+    const nd=noise.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+    rainBed();
+  }catch(e){AC=null}}
+  if(AC&&AC.state==='suspended')AC.resume();
+}
+// 3D 雙耳定位（HRTF）：模擬聲音經過頭和耳廓的變化，戴耳機能分出左右、上下、前後
+// 座標：x 左負右正、y 上正下負、z 前負後正；聽者在原點
+function panner(){
+  const p=AC.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';p.refDistance=.5;p.rolloffFactor=1;return p;
+}
+function place(p,x,y,z,t){
+  if(p.positionX){p.positionX.setValueAtTime(x,t);p.positionY.setValueAtTime(y,t);p.positionZ.setValueAtTime(z,t)}
+  else p.setPosition(x,y,z);
+}
+function out(pan,y=0,z=-.6,wet=true,bus=master){      // pan -1～1 對應左右，y 對應高低；bus：送到哪一條混音軌
+  const p=panner();place(p,pan*1.2,y,z,AC.currentTime);
+  p.connect(bus);if(wet)p.connect(verb);return p;
+}
+const whispers=[];                                    // 使用者自己錄的耳語音檔
+// ── ASMR 耳語的設計依據（研究重點）──
+// 1. 聲音越「近」越容易酥麻；人聲的近感主要來自左右耳聽到的聲音「不一樣」（雙耳相關性低）
+// 2. 低沉、暗色（頻譜重心低於約 1.5 kHz）、頻寬窄的聲音效果較強
+// 3. 觸發的是「變化」：左右耳音量差的變化最有效，反應約在變化後 2 秒達到高峰
+function earSweep(dur,from){                          // 回傳左右耳兩個入口；音量差從一耳慢慢移到另一耳
+  const t=AC.currentTime,m=AC.createChannelMerger(2),sh=AC.createBiquadFilter();
+  sh.type='lowshelf';sh.frequency.value=220;sh.gain.value=6;m.connect(sh);sh.connect(master);   // 低頻加厚＝貼近感，不加殘響
+  const L=AC.createGain(),R=AC.createGain();L.connect(m,0,0);R.connect(m,0,1);
+  const a=from<0?L:R,b=from<0?R:L;
+  a.gain.setValueAtTime(1,t);a.gain.setTargetAtTime(.1,t+dur*.35,dur*.25);
+  b.gain.setValueAtTime(.06,t);b.gain.setTargetAtTime(1,t+dur*.3,dur*.25);
+  return [L,R];
+}
+// ── 頌缽 ──
+// 泛音比例（薄殼振動 n=2～5 的理論值）：1 : 2.83 : 5.42 : 8.77，不是整數倍
+// 每個泛音都是「一對」相差幾 Hz 的頻率（缽體手工打造不完全對稱）→ 聽到「嗡～嗡～」的拍頻
+// 一對頻率分放左右耳 → 拍頻時聲音在頭裡緩緩旋轉
+// 依研究調整：①提高音量（音量增加會讓起雞皮疙瘩更頻繁）②音色偏暗，壓低高泛音（變亮反而減少）
+// ③用較低、較大的缽：基音在中低音域，泛音落在 920–4400 Hz（研究發現起雞皮疙瘩的片段此頻段響度明顯增加）
+// ④底下加一層低頻「缽身」，再送進較長的殘響，做出宏亮、空間感
+function bowlOut(pan,y=.1){const p=out(pan,y,-.4);p.connect(hall);return p}
+function duck(when=0){                                // 頌缽響起時把水滴和雨聲壓低，約 2 秒後慢慢回來（混音的「側鏈閃避」手法）
+  const t=AC.currentTime+when;
+  amb.gain.cancelScheduledValues(t);amb.gain.setTargetAtTime(.35,t,.04);amb.gain.setTargetAtTime(1,t+1.8,1.4);
+}
+function strikeBowl(f,g=.24,when=0){                  // 敲缽
+  const P=[[1,1,14,2.1],[2.83,.5,9,3.2],[5.42,.2,5,4.6],[8.77,.06,2.2,6.3]];   // [倍率, 音量, 餘韻秒數, 拍頻 Hz]
+  const t=AC.currentTime+when,L=bowlOut(-.45),R=bowlOut(.45);
+  P.forEach(([m,a,d,beat])=>[[L,0],[R,beat]].forEach(([dest,df],k)=>{
+    const o=AC.createOscillator(),v=AC.createGain();
+    o.frequency.value=(f*m+df)*TUNE;
+    v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g*a*(k?.85:1),t+.006);
+    v.gain.exponentialRampToValueAtTime(.0001,t+d);
+    o.connect(v);v.connect(dest);o.start(t);o.stop(t+d+.05);
+  }));
+  const sub=AC.createOscillator(),sv=AC.createGain(),C=bowlOut(0,0);   // 低八度的缽身共鳴，慢慢浮起再淡出
+  sub.frequency.value=f/2*TUNE;
+  sv.gain.setValueAtTime(0,t);sv.gain.linearRampToValueAtTime(g*.45,t+.25);sv.gain.exponentialRampToValueAtTime(.0001,t+10);
+  sub.connect(sv);sv.connect(C);sub.start(t);sub.stop(t+10.1);
+  const src=AC.createBufferSource(),lp=AC.createBiquadFilter(),v=AC.createGain();   // 木槌敲擊的「咚」
+  src.buffer=noise;lp.type='lowpass';lp.frequency.value=700;
+  v.gain.setValueAtTime(g*1.6,t);v.gain.exponentialRampToValueAtTime(.0001,t+.06);
+  src.connect(lp);lp.connect(v);v.connect(C);src.start(t,Math.random());src.stop(t+.08);
+}
+function rubBowl(dur){                                // 摩擦缽：木棒沿缽緣繞圈，嗡鳴持續變強，直到揭曉
+  const t=AC.currentTime,f=BOWL*2**(-5/12),L=bowlOut(-.4,0),R=bowlOut(.4,0),beat=1.8,oscs=[];   // 主音下方的屬音（預設 G3）：揭曉時解決到主和弦
+  const lfo=AC.createOscillator(),depth=AC.createGain();   // 木棒每繞一圈，聲音就鼓起一次；越繞越快
+  lfo.frequency.setValueAtTime(.7,t);lfo.frequency.linearRampToValueAtTime(2.2,t+dur);depth.gain.value=.22;lfo.connect(depth);oscs.push(lfo);
+  const buses=[L,R].map(dest=>{
+    const env=AC.createGain(),am=AC.createGain();
+    env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(.3,t+dur*.25);env.gain.linearRampToValueAtTime(1,t+dur);   // 漸強（研究：起雞皮疙瘩常出現在漸強高峰）
+    am.gain.value=.78;depth.connect(am.gain);env.connect(am);am.connect(dest);return env;
+  });
+  // [倍率, 音量, 幾成時間後才加入]：第二泛音在中段才「進場」，新聲部加入也是常見的觸發點
+  [[.5,.05,0],[1,.12,0],[2.83,.05,.55],[5.42,.012,.8]].forEach(([m,a,enter])=>[0,1].forEach(k=>{
+    const o=AC.createOscillator(),v=AC.createGain();
+    o.frequency.value=(f*m+(k?beat*m:0))*TUNE;
+    v.gain.setValueAtTime(enter?0:a*(k?.85:1),t);
+    if(enter){v.gain.setValueAtTime(0,t+dur*enter);v.gain.linearRampToValueAtTime(a*(k?.85:1),t+dur*Math.min(1,enter+.25))}
+    o.connect(v);v.connect(buses[k]);oscs.push(o);
+  }));
+  const src=AC.createBufferSource(),bp=AC.createBiquadFilter(),nv=AC.createGain();   // 木棒摩擦的細微質感，很輕
+  src.buffer=noise;src.loop=true;bp.type='bandpass';bp.frequency.value=900;bp.Q.value=2;nv.gain.value=.006;
+  src.connect(bp);bp.connect(nv);buses.forEach(b=>nv.connect(b));oscs.push(src);
+  oscs.forEach(o=>o.start(t));
+  return{end(win){                                    // 揭曉：中了就迅速收掉讓和弦接上；沒中就慢慢消散
+    const n=AC.currentTime,fade=win?.15:1.6;
+    buses.forEach(b=>{b.gain.cancelScheduledValues(n);b.gain.setValueAtTime(b.gain.value,n);b.gain.linearRampToValueAtTime(0,n+fade)});
+    oscs.forEach(o=>o.stop(n+fade+.05));
+  }};
+}
+const live=()=>AC&&sndBox.checked;
+const SCALE=[0,2,4,7,9];                              // 五聲音階：隨便怎麼撞都和諧
+const noteHz=i=>1046.5*Math.pow(2,(SCALE[i%5]+12*Math.floor(i/5))/12);
+function tone(f,dur,g,type='sine',when=0,slide=0,pan=0,dest=null){
+  if(!live())return;
+  const t=AC.currentTime+when,o=AC.createOscillator(),v=AC.createGain();
+  o.type=type;o.frequency.setValueAtTime(f*TUNE,t);
+  if(slide)o.frequency.exponentialRampToValueAtTime(f*TUNE*slide,t+dur);
+  v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g,t+.002);
+  v.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(v);v.connect(dest||out(pan));o.start(t);o.stop(t+dur+.03);
+}
+function click(g,pan,when=0){                         // 極短的高頻觸碰聲，讓聲音「清脆」的關鍵
+  if(!live())return;
+  const t=AC.currentTime+when,src=AC.createBufferSource(),hp=AC.createBiquadFilter(),v=AC.createGain();
+  src.buffer=noise;hp.type='highpass';hp.frequency.value=7000;
+  v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.0001,t+.012);
+  src.connect(hp);hp.connect(v);v.connect(out(pan));src.start(t);src.stop(t+.03);
+}
+function bell(f,g,dur=.7,pan=0,when=0,y=0){               // 水晶鐘：玻璃的泛音不是整數倍（1, 2.32, 4.25, 6.63）
+  if(!live())return;
+  const o=out(pan,y),j=()=>1+(Math.random()-.5)*.004;
+  [[1,1,1],[2.32,.42,.55],[4.25,.2,.3],[6.63,.09,.18]].forEach(([m,a,d])=>tone(f*m*j(),dur*d,g*a,'sine',when,0,0,o));
+  tone(f*1.0035,dur*1.1,g*.35,'sine',when,0,0,o);    // 微微走音的第二個基音 → 水晶的閃爍顫動
+}
+const SFX={
+  ping(p,sp,x){                                       // 珠子撞釘
+    if(timbre.value==='water')return waterDrop(p,sp,x);
+    if(hitBudget<=0||voices>34)return;hitBudget--;voices++;setTimeout(()=>voices--,500);
+    const g=Math.min(.11,.028+sp*.033),pan=(x/W)*1.8-.9,dur=.35+Math.min(sp,4)*.08;
+    bell(noteHz(p.n),g,dur,pan,0,.9-p.y/H*1.8);click(g*.6,pan);   // 釘子越高，聲音越在頭頂
+  },
+  launch(){tone(220,.05,.025,'sine',0,.5,-.8)},
+  side(){bell(1568,.07,.9,0);bell(2093,.06,1,0,.07)},
+  start(){                                            // 進始動口：敲一下頌缽
+    if(!live()||bowls>2)return;                      // 最多同時 3 個頌缽在響，避免糊掉
+    bowls++;setTimeout(()=>bowls--,4000);
+    duck();strikeBowl(BOWL*[1,2**(2/12),2**(4/12),2**(7/12)][Math.floor(Math.random()*4)]);   // 以使用者設定的音高為主音，取五聲音階的 1、2、3、5 音
+    ripples.push({t:0,beat:2.1});
+  },
+  reach(dur){                                         // リーチ：摩擦頌缽漸強；有載入耳語就一起播
+    if(!live())return null;
+    if(whispers.length){
+      const b=whispers[Math.floor(Math.random()*whispers.length)],src=AC.createBufferSource();
+      const [L,R]=earSweep(Math.max(b.duration,1),Math.random()<.5?-1:1);
+      src.buffer=b;src.connect(L);src.connect(R);src.start();
+    }
+    return rubBowl(dur);
+  },
+  coin(){bell(2637,.06,.5,.3);bell(3136,.05,.6,-.3,.04);click(.05,0)},
+  tick(){click(.025,0)},
+  stop(){bell(784,.05,.4,0)},
+  beat(k){tone(80+k*5,.22,.13,'sine',0,.55)},         // リーチ心跳，越來越急、越來越高
+  fanfare(){                                          // 大當たり：三個頌缽收成 C 大三和弦，再灑一串水晶鐘
+    if(!live())return;
+    duck();[1,2**(4/12),2**(7/12),2].forEach((r,i)=>strikeBowl(BOWL*r,.15,i*.06));   // 四個缽一起：以主音為根的大三和弦
+    [0,4,7,12,16,19,24].forEach((n,i)=>bell(1046.5*Math.pow(2,n/12),.03,1.2,Math.sin(i)*.7,.3+i*.08));
+  },
+  kaku(){for(let i=0;i<15;i++)bell(noteHz(i),.05,.8,(i%2?.6:-.6),i*.05)}
+};
+vol.addEventListener('input',()=>{if(master)master.gain.value=vol.value/100});
+document.getElementById('t432').addEventListener('change',e=>{TUNE=e.target.checked?432/440:1});   // 整台一起降約 1/3 個半音，彼此仍然和諧
+addEventListener('pointerdown',audio);addEventListener('keydown',audio);
+
+// ===== 發射 =====
+function launch(){
+  if(S.balls<=0)return;
+  S.balls--;S.fired++;
+  const p=+power.value;
+  balls.push({x:24,y:30,py:30,vx:1.5+p*0.07+(Math.random()-.5)*.4,vy:.5});
+  SFX.launch();
+}
+
+// ===== 物理：移動一小步 =====
+function step(b,dt){
+  b.py=b.y;
+  b.vy+=G*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
+  if(b.x<10+R){b.x=10+R;b.vx=Math.abs(b.vx)*.5}
+  if(b.x>W-10-R){b.x=W-10-R;b.vx=-Math.abs(b.vx)*.5}
+  if(b.y<10+R){b.y=10+R;b.vy=Math.abs(b.vy)*.5}
+  for(const p of pins){
+    const dx=b.x-p.x,dy=b.y-p.y,d2=dx*dx+dy*dy,m=R+PIN;
+    if(d2<m*m&&d2>0){
+      const d=Math.sqrt(d2),nx=dx/d,ny=dy/d;
+      b.x=p.x+nx*m;b.y=p.y+ny*m;                 // 推出釘子外
+      const vn=b.vx*nx+b.vy*ny;                  // 朝釘子方向的速度分量
+      if(vn<0){
+        if(-vn>.45){SFX.ping(p,-vn,b.x);addScore(1+Math.round(-vn*2),p.x,p.y-6,0)}   // 撞得夠用力才發聲；每次撞釘都有小分數
+        b.vx-=1.45*vn*nx;b.vy-=1.45*vn*ny;       // 反彈，1.45 = 1 + 彈性係數 0.45
+        b.vx*=.97;b.vy*=.97;
+        if(Math.abs(b.vx)<.15)b.vx+=(Math.random()-.5)*.6;  // 避免珠子停在釘子正上方
+      }
+    }
+  }
+}
+
+// ===== 入賞判定 =====
+function pocketHit(b){
+  for(const k of pockets){
+    if(k.id==='attacker'&&!(S.jp&&S.jp.open))continue;
+    if(b.py<k.y&&b.y>=k.y&&Math.abs(b.x-k.x)<k.w/2)return k;
+  }
+  return null;
+}
+function onPocket(k){
+  S.balls+=k.pay;
+  if(k.id==='start'){SFX.start();addScore(1000000,k.x,k.y-10,2);if(S.queue.length<4)S.queue.push(lottery())}
+  if(k.id==='side'){SFX.side();addScore(300,k.x,k.y-8,1)}
+  if(k.id==='attacker'){S.jp.count++;SFX.coin();addScore(10000000,k.x,k.y,2)}
+}
+
+// ===== 抽選 =====
+function lottery(){const n=S.kakuhen?Math.round(S.odds/10):S.odds;return Math.random()*n<1}
+const d9=()=>1+Math.floor(Math.random()*9);
+const other=a=>{let c;do{c=d9()}while(c===a);return c};
+function startSpin(){
+  const win=S.queue.shift();S.spins++;
+  let res;
+  if(win){const d=d9();res=[d,d,d]}
+  else if(Math.random()<.15){const a=d9();res=[a,a,other(a)]}       // 假リーチ演出
+  else{const a=d9(),b=d9();res=[a,b,a===b?other(a):d9()]}
+  const reach=res[0]===res[1],f=S.kakuhen;
+  S.spin={res,win,t:0,stops:f?[30,45,reach?220:60]:[50,75,reach?320:100]};   // リーチ拉長到約 4 秒：研究顯示酥麻感約在聲音變化後 2 秒達到高峰
+}
+function updateSpin(){
+  const sp=S.spin;sp.t++;
+  if(sp.t<sp.stops[2]&&sp.t%6===0)SFX.tick();
+  sp.stops.forEach(s=>{if(sp.t===s)SFX.stop()});
+  if(sp.t===sp.stops[1]&&sp.res[0]===sp.res[1]){S.rub=SFX.reach((sp.stops[2]-sp.stops[1])/60);addScore(7777,180,250,1)}
+  for(let i=0;i<3;i++){
+    const v=sp.t<sp.stops[i]?(sp.t%3===0?d9():null):sp.res[i];
+    if(v!==null){reels[i].textContent=v;reels[i].classList.toggle('odd',v%2===1)}
+  }
+  const reach=sp.res[0]===sp.res[1]&&sp.t>=sp.stops[1]&&sp.t<sp.stops[2];
+  msg.classList.toggle('reach',reach);
+  if(reach){
+    msg.textContent='リーチ！';const k=sp.t-sp.stops[1],gap=Math.max(8,28-Math.floor(k/12));if(k%gap===0)SFX.beat(Math.min(20,k/8));
+    const p=k/(sp.stops[2]-sp.stops[1]),w=.72+.28*Math.cos(k*(.07+.16*p));   // 光暈跟嗡鳴一起漸強、一起起伏
+    lcd.style.setProperty('--glow',(p*w).toFixed(3));
+  }
+  if(sp.t===sp.stops[2]){
+    msg.textContent=sp.win?'大當たり！':'';
+    if(S.rub){S.rub.end(sp.win);S.rub=null}
+    lcd.style.setProperty('--glow',sp.win?1:0);
+    if(sp.win){SFX.fanfare();ripples.push({t:0,beat:2.1});addScore(100000000,180,300,3)}
+  }
+  if(sp.t===sp.stops[2]+30)lcd.style.setProperty('--glow',0);
+  if(sp.t>=sp.stops[2]+30){
+    S.spin=null;msg.classList.remove('reach');
+    if(sp.win){S.hits++;S.jp={round:1,max:Math.max(3,Math.round(S.odds/32)),count:0,t:0,open:true,gap:0,next:sp.res[0]%2===1}}
+  }
+}
+
+// ===== 大當たり回合 =====
+function updateJP(){
+  const j=S.jp;
+  if(j.gap>0){if(--j.gap===0)j.open=true;return}
+  j.t++;
+  msg.textContent=`ROUND ${j.round}/${j.max}　入賞 ${j.count}/10`;
+  if(j.count>=10||j.t>900){
+    j.round++;j.count=0;j.t=0;j.open=false;j.gap=60;
+    if(j.round>j.max){S.kakuhen=j.next;S.jp=null;msg.textContent=S.kakuhen?'確變突入！':'大當たり結束';if(S.kakuhen)SFX.kaku()}
+  }
+}
+
+// ===== 每一幀的更新 =====
+function update(){
+  if(S.paused)return;                                 // 暫停：整個盤面凍結
+  hitBudget=3;                                        // 每幀最多 3 個撞釘聲，避免糊成一片
+  if(rain&&++rainT%10===0)rainTick();
+  if(AC)bgTick();                   // 雨勢跟著盤面上的珠子數量變化
+  if((S.firing||auto.checked)&&S.cool<=0&&S.balls>0){launch();S.cool=3600/+rate.value}   // 60 幀 × 60 秒 ÷ 每分鐘顆數
+  S.cool--;
+  for(let i=balls.length-1;i>=0;i--){
+    const b=balls[i];let gone=false;
+    for(let s=0;s<SUB&&!gone;s++){
+      step(b,1/SUB);
+      const k=pocketHit(b);
+      if(k){onPocket(k);gone=true}
+    }
+    if(gone||b.y>H+10)balls.splice(i,1);
+  }
+  for(let i=ripples.length-1;i>=0;i--)if(++ripples[i].t>240)ripples.splice(i,1);
+  if(S.jp)updateJP();
+  else if(S.spin)updateSpin();
+  else if(S.queue.length)startSpin();
+}
+
+// ===== 繪圖 =====
+const wood=ctx.createLinearGradient(0,0,W,H);wood.addColorStop(0,'#efc983');wood.addColorStop(1,'#cf9a4e');
+function cup(k,col,label){
+  const open=k.id!=='attacker'||(S.jp&&S.jp.open);
+  ctx.fillStyle=open?col:(glass?'rgba(255,255,255,.18)':'#7a6a5a');
+  ctx.beginPath();ctx.roundRect(k.x-k.w/2-3,k.y,k.w+6,k.id==='attacker'?14:12,4);ctx.fill();
+  ctx.fillStyle='#fff';ctx.font='bold 9px sans-serif';ctx.textAlign='center';
+  ctx.fillText(label,k.x,k.y+(k.id==='attacker'?10:9));
+}
+function render(){
+  const G=glass;
+  if(G){                                              // 玻璃：盤面幾乎透明，只留極淡的白霧與邊緣導軌
+    ctx.clearRect(0,0,W,H);
+    ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=1.5;
+  }else{
+    ctx.fillStyle=wood;ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle='#d9a441';ctx.lineWidth=4;
+  }
+  ctx.beginPath();ctx.roundRect(8,8,W-16,H-16,[150,150,10,10]);ctx.stroke();  // 導軌
+  for(const p of pins){
+    if(G){                                            // 玻璃釘：白色小珠＋淡淡陰影
+      ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(p.x+.7,p.y+1,PIN,0,7);ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.7)';ctx.beginPath();ctx.arc(p.x,p.y,PIN*.85,0,7);ctx.fill();
+    }else{
+      ctx.fillStyle='#8a5a12';ctx.beginPath();ctx.arc(p.x+.6,p.y+.8,PIN,0,7);ctx.fill();
+      ctx.fillStyle='#f2c75c';ctx.beginPath();ctx.arc(p.x,p.y,PIN,0,7);ctx.fill();
+    }
+  }
+  for(const r of ripples){                            // 從始動口擴散的光環，亮度隨拍頻起伏，跟聲音同步
+    const k=r.t/240,pulse=.65+.35*Math.cos(2*Math.PI*r.beat*r.t/60);
+    for(let j=0;j<3;j++){
+      const rad=8+k*150-j*22;if(rad<4)continue;
+      ctx.strokeStyle=`rgba(255,236,170,${(1-k)*(1-k)*.55*pulse/(j+1)})`;ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(180,438,rad,0,7);ctx.stroke();
+    }
+  }
+  cup(pockets[0],G?'rgba(255,90,110,.55)':'#c4161f','START');
+  cup(pockets[1],G?'rgba(120,230,190,.4)':'#2e8b57','');cup(pockets[2],G?'rgba(120,230,190,.4)':'#2e8b57','');
+  cup(pockets[3],S.jp&&S.jp.open?(G?'rgba(255,215,110,.7)':'#e0a800'):(G?'rgba(255,255,255,.18)':'#7a6a5a'),S.jp&&S.jp.open?'OPEN':'大入賞口');
+  ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.roundRect(150,H-26,60,18,6);ctx.fill();
+  ctx.fillStyle='#fff';ctx.font='bold 10px sans-serif';ctx.fillText('OUT',180,H-13);
+  for(const b of balls){
+    const g=ctx.createRadialGradient(b.x-1.5,b.y-1.5,.5,b.x,b.y,R);
+    g.addColorStop(0,'#fff');g.addColorStop(1,glass?'#5f6878':'#7d8590');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(b.x,b.y,R,0,7);ctx.fill();
+    if(glass){ctx.strokeStyle='rgba(20,25,40,.55)';ctx.lineWidth=1;ctx.stroke()}   // 玻璃模式加深珠子輪廓，和白色釘子區分
+  }
+}
+
+// ===== 介面數字 =====
+function ui(){
+  $('balls').textContent=S.balls.toLocaleString('en-US');
+  const m=$('mode');m.textContent=S.jp?'大當たり中':S.kakuhen?'確變中':'';m.classList.toggle('on',!!(S.jp||S.kakuhen));
+  holds.forEach((h,i)=>h.classList.toggle('on',i<S.queue.length));
+  if(setOpen){
+    const rate=S.hits?`1/${Math.round(S.spins/S.hits)}`:'—',net=S.balls-S.start;
+    const items=[['抽選次數',S.spins],['大當たり',S.hits],['實測機率',rate],['收支（顆）',(net>0?'+':'')+net],['本局最高分',SC.best.toLocaleString('en-US')]];
+    $('stats').innerHTML=items.map(([a,b])=>`<div class="st"><span>${a}</span><b>${b}</b></div>`).join('');
+  }
+  const lose=S.fired>80?Math.max(.3,(S.start-S.balls)/S.fired):.7,sec=Math.round(S.balls/(150*lose)*60);   // 依實際淨消耗速度推算
+  $('timeLeft').textContent=S.balls<=0?'0:00':sec>=3600?'1h+':`${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
+  if(S.balls<=0&&!balls.length&&!S.jp&&!S.spin&&!S.queue.length&&!S.paused&&!outShown){outShown=true;openBalls(true)}
+}
+
+// ===== 操作 =====
+power.addEventListener('input',()=>{$('pw').textContent=power.value});
+const fire=$('fire');
+const on=e=>{e.preventDefault();S.firing=true;fire.classList.add('on')};
+const off=()=>{S.firing=false;fire.classList.remove('on')};
+fire.addEventListener('pointerdown',on);
+['pointerup','pointerleave','pointercancel'].forEach(t=>fire.addEventListener(t,off));
+addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|SELECT|BUTTON/.test(e.target.tagName)){e.preventDefault();S.firing=true;fire.classList.add('on')}});
+addEventListener('keyup',e=>{if(e.code==='Space')off()});
+$('odds').addEventListener('change',e=>{S.odds=+e.target.value});
+// ===== 外觀：經典／霧面玻璃 =====
+// 窗外景色＝一張靜態底圖（畫一次）＋每幀疊上會動的光
+let glass=false;
+const SD=Math.min(2,window.devicePixelRatio||1);   // 背景的解析度倍數：最高 2 倍，兼顧清晰度和手機耗電
+const bk=$('bokeh'),bctx=bk.getContext('2d'),sceneSel=$('sceneSel');
+const rnd=(a,b)=>a+Math.random()*(b-a);
+let base=null,baseKey='',photoImg=null,dots=[],twinkles=[],heroes=[],glows=[],rayAng=0,meteor=null,frameN=0;
+function buildBase(kind,w,h){
+  const c=document.createElement('canvas');c.width=w*SD;c.height=h*SD;const x=c.getContext('2d');x.scale(SD,SD);   // 底圖用裝置解析度畫，星點才銳利
+  if(kind==='cosmos'){                                // 深邃宇宙：近黑的深藍紫底＋層層星雲＋暗色塵埃帶＋上千顆細小星點
+    const g=x.createRadialGradient(w*.55,h*.2,0,w*.55,h*.2,Math.max(w,h)*.9);
+    g.addColorStop(0,'#1a1040');g.addColorStop(.45,'#0b0820');g.addColorStop(1,'#020208');x.fillStyle=g;x.fillRect(0,0,w,h);
+    x.globalCompositeOperation='lighter';
+    for(let i=0;i<34;i++){                            // 星雲：紫、洋紅、青綠交疊的柔光雲
+      const hue=[265,290,315,190,205][i%5],cx=w*.55+rnd(-.45,.45)*w*(i%3?.7:1),cy=h*.2+rnd(-.2,.6)*h,r=rnd(.08,.32)*Math.max(w,h),rg=x.createRadialGradient(cx,cy,0,cx,cy,r);
+      rg.addColorStop(0,`hsla(${hue},85%,${rnd(45,65)}%,${rnd(.05,.12)})`);rg.addColorStop(1,`hsla(${hue},85%,50%,0)`);x.fillStyle=rg;x.fillRect(cx-r,cy-r,r*2,r*2);
+    }
+    x.globalCompositeOperation='source-over';
+    for(let i=0;i<14;i++){                            // 暗色塵埃帶：讓星雲有深淺、更有縱深
+      const cx=rnd(0,w),cy=rnd(0,h),r=rnd(.06,.2)*w,rg=x.createRadialGradient(cx,cy,0,cx,cy,r);
+      rg.addColorStop(0,'rgba(2,2,8,.45)');rg.addColorStop(1,'rgba(2,2,8,0)');x.fillStyle=rg;x.fillRect(cx-r,cy-r,r*2,r*2);
+    }
+    for(let i=0;i<w*h/900;i++){                       // 遠方星點：大小、亮度、色溫都不同
+      const t=Math.random();x.fillStyle=t<.15?`rgba(180,200,255,${rnd(.3,.8)})`:t<.25?`rgba(255,220,190,${rnd(.3,.7)})`:`rgba(255,255,255,${rnd(.15,.7)})`;
+      const r=Math.random()<.92?rnd(.3,.8):rnd(.8,1.4);x.beginPath();x.arc(rnd(0,w),rnd(0,h),r,0,7);x.fill();
+    }
+  }else if(kind==='photo'&&photoImg){                 // 自己的照片：填滿畫面
+    const r=Math.max(w/photoImg.width,h/photoImg.height),pw=photoImg.width*r,ph=photoImg.height*r;
+    x.drawImage(photoImg,(w-pw)/2,(h-ph)/2,pw,ph);
+  }else{                                              // 夜景光點
+    const g=x.createLinearGradient(0,0,w,h);g.addColorStop(0,'#10233f');g.addColorStop(1,'#2a1438');x.fillStyle=g;x.fillRect(0,0,w,h);
+  }
+  return c;
+}
+function initMotion(kind,w,h){
+  dots=kind==='night'?Array.from({length:16},(_,i)=>({x:Math.random(),y:Math.random(),r:.06+Math.random()*.14,h:[200,320,35,180,260][i%5],vx:(Math.random()-.5)*.00025,vy:(Math.random()-.5)*.0002})):[];
+  const C=kind==='cosmos';
+  twinkles=C?Array.from({length:110},()=>({x:rnd(0,w),y:rnd(0,h),r:rnd(.8,1.8),p:rnd(0,7),s:rnd(.01,.04)})):[];
+  heroes=C?Array.from({length:5},()=>({x:rnd(.05,.95)*w,y:rnd(.05,.9)*h,r:rnd(1.6,2.6),p:rnd(0,7),hue:[210,280,45,190,320][(Math.random()*5)|0]})):[];
+  glows=C?[[265,.55,.2,.45],[195,.2,.65,.38],[315,.88,.7,.32]].map(([hue,gx,gy,gr])=>({hue,x:gx*w,y:gy*h,r:gr*Math.max(w,h),p:rnd(0,7)})):[];
+  meteor=null;
+}
+function cosmosFrame(w,h,still){                      // 會動的部分：呼吸的星雲光、旋轉的光束、閃爍的星、偶爾的流星
+  if(!still){rayAng+=.0007;frameN++}
+  bctx.globalCompositeOperation='lighter';
+  for(const g of glows){                              // 星雲光暈緩慢明暗、色相微微漂移
+    const a=.10+.05*Math.sin(frameN*.004+g.p),hue=g.hue+12*Math.sin(frameN*.0015+g.p),rg=bctx.createRadialGradient(g.x,g.y,0,g.x,g.y,g.r);
+    rg.addColorStop(0,`hsla(${hue},90%,60%,${a})`);rg.addColorStop(1,`hsla(${hue},90%,50%,0)`);bctx.fillStyle=rg;bctx.fillRect(g.x-g.r,g.y-g.r,g.r*2,g.r*2);
+  }
+  const cx=w*.55,cy=h*.2,L=Math.max(w,h)*.95;         // 奇幻光線：從星雲核心放射出的光束，慢慢旋轉、各自呼吸
+  for(let i=0;i<14;i++){
+    const ang=rayAng*(i%2?1:-.6)+i*Math.PI*2/14,spread=.018+.014*Math.sin(i*1.7),a=.075+.05*Math.sin(frameN*.006+i*1.3);
+    const rg=bctx.createRadialGradient(cx,cy,0,cx,cy,L);rg.addColorStop(0,`hsla(${[270,200,310][i%3]},100%,75%,${a})`);rg.addColorStop(1,`hsla(${[270,200,310][i%3]},100%,60%,0)`);
+    bctx.fillStyle=rg;bctx.beginPath();bctx.moveTo(cx,cy);bctx.arc(cx,cy,L,ang-spread,ang+spread);bctx.closePath();bctx.fill();
+  }
+  const core=bctx.createRadialGradient(cx,cy,0,cx,cy,Math.max(w,h)*.08);core.addColorStop(0,'rgba(255,240,255,.5)');core.addColorStop(1,'rgba(200,170,255,0)');
+  bctx.fillStyle=core;bctx.fillRect(0,0,w,h);
+  for(const t of twinkles){if(!still)t.p+=t.s;bctx.fillStyle=`rgba(255,255,255,${.25+.55*(.5+.5*Math.sin(t.p))})`;bctx.beginPath();bctx.arc(t.x,t.y,t.r,0,7);bctx.fill()}
+  for(const s2 of heroes){                            // 亮星：十字繞射光芒
+    if(!still)s2.p+=.012;const k=.7+.3*Math.sin(s2.p),len=s2.r*14*k;
+    bctx.strokeStyle=`hsla(${s2.hue},80%,85%,${.5*k})`;bctx.lineWidth=1;
+    bctx.beginPath();bctx.moveTo(s2.x-len,s2.y);bctx.lineTo(s2.x+len,s2.y);bctx.moveTo(s2.x,s2.y-len);bctx.lineTo(s2.x,s2.y+len);bctx.stroke();
+    const rg=bctx.createRadialGradient(s2.x,s2.y,0,s2.x,s2.y,s2.r*6);rg.addColorStop(0,`hsla(${s2.hue},80%,92%,${.9*k})`);rg.addColorStop(1,`hsla(${s2.hue},80%,70%,0)`);
+    bctx.fillStyle=rg;bctx.beginPath();bctx.arc(s2.x,s2.y,s2.r*6,0,7);bctx.fill();
+  }
+  if(!still){                                         // 流星：大約每 10 秒一顆
+    if(!meteor&&Math.random()<.003)meteor={x:rnd(.1,.9)*w,y:rnd(0,.4)*h,vx:rnd(-9,-5),vy:rnd(3,5),life:1};
+    if(meteor){
+      const m=meteor,gr=bctx.createLinearGradient(m.x,m.y,m.x-m.vx*14,m.y-m.vy*14);
+      gr.addColorStop(0,`rgba(255,255,255,${.9*m.life})`);gr.addColorStop(1,'rgba(180,200,255,0)');
+      bctx.strokeStyle=gr;bctx.lineWidth=1.6;bctx.beginPath();bctx.moveTo(m.x,m.y);bctx.lineTo(m.x-m.vx*14,m.y-m.vy*14);bctx.stroke();
+      m.x+=m.vx;m.y+=m.vy;m.life-=.015;if(m.life<=0)meteor=null;
+    }
+  }
+  bctx.globalCompositeOperation='source-over';
+}
+function drawScene(still){
+  const w=bk.clientWidth,h=bk.clientHeight,kind=sceneSel.value,key=kind+w+'x'+h;
+  if(!w||!h)return;
+  if(key!==baseKey){bk.width=w*SD;bk.height=h*SD;bctx.setTransform(SD,0,0,SD,0,0);base=buildBase(kind,w,h);initMotion(kind,w,h);baseKey=key}
+  bctx.drawImage(base,0,0,w,h);
+  for(const d of dots){                               // 夜景光點
+    if(!still){d.x=(d.x+d.vx+1)%1;d.y=(d.y+d.vy+1)%1}
+    const x=d.x*w,y=d.y*h,r=d.r*Math.max(w,h),rg=bctx.createRadialGradient(x,y,0,x,y,r);
+    rg.addColorStop(0,`hsla(${d.h},80%,65%,.55)`);rg.addColorStop(1,`hsla(${d.h},80%,65%,0)`);bctx.fillStyle=rg;bctx.beginPath();bctx.arc(x,y,r,0,7);bctx.fill();
+  }
+  if(kind==='cosmos')cosmosFrame(w,h,still);
+}
+function setLook(v){
+  glass=v==='glass';document.body.classList.toggle('glass',glass);$('look').value=v;
+  if(glass)drawScene(true);
+  try{localStorage.setItem('pachinko-look',v)}catch(e){}
+}
+function setScene(v){
+  if(v==='photo'&&!photoImg)v='cosmos';
+  if(!['cosmos','night','photo'].includes(v))v='cosmos';
+  sceneSel.value=v;baseKey='';document.body.dataset.scene=v;if(glass)drawScene(true);
+  try{if(v!=='photo')localStorage.setItem('pachinko-scene',v)}catch(e){}
+}
+try{setScene(localStorage.getItem('pachinko-scene')||'cosmos')}catch(e){setScene('cosmos')}
+try{setLook(localStorage.getItem('pachinko-look')||'classic')}catch(e){setLook('classic')}
+$('look').addEventListener('change',e=>setLook(e.target.value));
+sceneSel.addEventListener('change',e=>setScene(e.target.value));
+$('blur').addEventListener('input',e=>{document.body.style.setProperty('--blur',e.target.value+'px');$('blurV').textContent=e.target.value});
+$('photoFile').addEventListener('change',e=>{                 // 載入照片：模擬「透過玻璃看到的對面」，之後換成鏡頭畫面
+  const f=e.target.files[0];if(!f)return;
+  const img=new Image();img.onload=()=>{photoImg=img;const o=sceneSel.querySelector('option[value=photo]');o.disabled=false;setLook('glass');setScene('photo')};
+  img.src=URL.createObjectURL(f);
+});
+addEventListener('pointermove',e=>{if(glass)document.body.style.setProperty('--shine',((e.clientX/innerWidth)-.5)*120+'px')});   // 移動滑鼠，玻璃反光跟著滑動
+$('bgSel').addEventListener('change',e=>{audio();startBg(e.target.value)});
+bgVol.addEventListener('input',()=>{if(bgBus)bgBus.gain.setTargetAtTime(bgVol.value/100,AC.currentTime,.05)});
+$('bgFile').addEventListener('change',async e=>{
+  audio();if(!AC||!e.target.files[0])return;
+  try{
+    bgBuffer=await AC.decodeAudioData(await e.target.files[0].arrayBuffer());
+    const opt=$('bgSel').querySelector('option[value=file]');opt.disabled=false;opt.textContent='自訂音檔：'+e.target.files[0].name;
+    $('bgSel').value='file';startBg('file');$('bgName').textContent=`已載入（${Math.round(bgBuffer.duration)} 秒，會自動循環）`;
+  }catch(err){$('bgName').textContent='檔案無法讀取，請換 mp3 或 wav'}
+});
+// ===== 頌缽音高：滑桿用對數刻度（100～800 Hz），因為人耳對音高的感覺是按倍數，不是按差值 =====
+const bf=$('bf'),snap=$('snap'),NAMES=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+function setBowl(){
+  let f=100*Math.pow(8,bf.value/1000);
+  const s=12*Math.log2(f/440)+69;                    // 換算成鋼琴鍵編號（69 = A4）
+  if(snap.checked){                                   // 對齊到撞釘用的 C 五聲音階（C D E G A），整台機器才不會走音
+    let best=null;
+    for(let m=Math.floor(s)-2;m<=Math.ceil(s)+2;m++)if([0,2,4,7,9].includes(((m%12)+12)%12)&&(best===null||Math.abs(m-s)<Math.abs(best-s)))best=m;
+    f=440*Math.pow(2,(best-69)/12);
+  }
+  BOWL=f;
+  const m=Math.round(12*Math.log2(f/440)+69),cents=Math.round((12*Math.log2(f/440)+69-m)*100);
+  $('bfv').textContent=`${Math.round(f)} Hz（${NAMES[m%12]}${Math.floor(m/12)-1}${cents?(cents>0?' +':' ')+cents+'¢':''}）`;
+  try{localStorage.setItem('pachinko-bowl',JSON.stringify({v:bf.value,snap:snap.checked}))}catch(e){}
+}
+try{const v=JSON.parse(localStorage.getItem('pachinko-bowl'));if(v){bf.value=v.v;snap.checked=v.snap}}catch(e){}
+setBowl();
+bf.addEventListener('input',setBowl);snap.addEventListener('change',setBowl);
+$('ding').addEventListener('click',()=>{audio();if(live()){strikeBowl(BOWL);ripples.push({t:0,beat:2.1})}});
+$('wfile').addEventListener('change',async e=>{
+  audio();if(!AC)return;
+  for(const f of e.target.files){
+    try{whispers.push(await AC.decodeAudioData(await f.arrayBuffer()))}catch(err){}
+  }
+  $('wcount').textContent=whispers.length?`已載入 ${whispers.length} 段耳語，リーチ時與頌缽一起播放`:'檔案無法讀取，請換 mp3 或 wav';
+});
+$('refill').addEventListener('click',()=>{S.balls+=250;S.start+=250;if(msg.textContent.startsWith('珠子'))msg.textContent=''});
+
+// ===== 主迴圈：固定每秒 60 次更新 =====
+let last=performance.now(),acc=0,n=0;
+function loop(now){
+  acc+=Math.min(now-last,100);last=now;
+  while(acc>=1000/60){update();acc-=1000/60}
+  render();
+  tickScore();tickPower();
+  if(++n%6===0)ui();
+  if(glass&&n%2===0&&!matchMedia('(prefers-reduced-motion:reduce)').matches)drawScene(false);
+  requestAnimationFrame(loop);
+}
+ui();requestAnimationFrame(loop);
+
+// ============ 手機版專用 ============
+// ── 計分：撞釘的小分數一直跳，進洞爆大分；確變中全部 ×2 ──
+var SC={score:0,shown:0,best:0,pops:[]};
+try{SC.best=+localStorage.getItem('pachinko-best')||0}catch(e){}
+function addScore(n,x,y,big){                          // big：0 撞釘、1 中獎項、2 進洞、3 大當たり
+  if(S.kakuhen)n*=2;
+  SC.score+=n;
+  feedGain(n,big);
+  if(SC.score>SC.best){SC.best=SC.score;try{localStorage.setItem('pachinko-best',SC.best)}catch(e){}}
+}
+function tickScore(){                                  // 總分像計數器一樣往上滾
+  const d=SC.score-SC.shown;
+  if(d>0){SC.shown+=Math.max(1,Math.ceil(d*.08));if(SC.shown>SC.score)SC.shown=SC.score;setOdo(SC.shown)}
+  if(!S.paused&&performance.now()-gLast>1300)$('gain').classList.add('idle');
+}
+let odoLen=-1;
+function setOdo(v){                                    // 里程表式數字：只在位數改變時重建，其餘只移動直條
+  const str=v.toLocaleString('en-US'),el=$('odo');
+  if(str.length!==odoLen){
+    odoLen=str.length;
+    const room=el.parentElement.clientWidth-40;            // 位數變多時自動縮小字級，永遠放得下
+    el.style.fontSize=Math.max(22,Math.min(50,room/(str.length*.56)))+'px';
+    el.innerHTML=[...str].map(c=>c===','?'<span class="cm">,</span>':'<span class="dg"><span class="strip">'+'0123456789'.split('').map(d=>'<span>'+d+'</span>').join('')+'</span></span>').join('');
+  }
+  const strips=el.querySelectorAll('.strip'),now=performance.now();let i=0;
+  for(const c of str){
+    if(c===',')continue;const st=strips[i++];
+    if(st.dataset.d!==c){
+      // 變動很快的低位數直接跳字（像計數器閃動），變動較慢的高位數才用捲動動畫，畫面才不會糊成一團
+      st.style.transition=now-(+st.dataset.t||0)<320?'none':'';
+      st.style.transform=`translateY(${-(+c)*1.15}em)`;st.dataset.d=c;st.dataset.t=now;
+    }
+  }
+}
+// ── 下方中間：最近的得分。撞釘的小分數會在短時間內累加跳動；進洞等大分數停留較久 ──
+let gLast=0,gUntil=0,gSum=0,gLvl=0;
+function feedGain(n,big){
+  const now=performance.now(),el=$('gain');gLast=now;
+  if(big){
+    gSum=now<gUntil?gSum+n:n;gLvl=now<gUntil?Math.max(gLvl,big):big;
+    gUntil=now+(gLvl===3?3200:1700);
+    el.className='g'+gLvl;void el.offsetWidth;el.classList.add('flash');
+  }else{
+    if(now<gUntil)return;                             // 大分數顯示中，小分數不打斷（但總分照算）
+    if(gLvl||now-gSmall>700)gSum=0;
+    gLvl=0;gSum+=n;gSmall=now;el.className='g0';
+  }
+  const txt='+'+gSum.toLocaleString('en-US');el.textContent=txt;
+  el.style.fontSize=txt.length>12?'15px':txt.length>10?'17px':txt.length>8?'19px':'';   // 位數多時縮小，避免超出框
+}
+let gSmall=0;
+const POP={0:[9,40,14],1:[14,70,24],2:[20,80,34],3:[34,150,60]};   // [字級, 顯示幀數, 上升距離]
+function drawPops(){
+  ctx.textAlign='center';
+  for(let i=SC.pops.length-1;i>=0;i--){
+    const p=SC.pops[i],[fs,life,rise]=POP[p.big],k=p.t/life;
+    if(!S.paused)p.t++;
+    if(p.t>life){SC.pops.splice(i,1);continue}
+    const a=p.big?Math.min(1,(1-k)*1.6):(1-k)*.75,sc=p.big>=2?1+.25*Math.max(0,1-p.t/10):1;
+    ctx.font=`${p.big?700:500} ${fs*sc}px Outfit,"Noto Sans TC",sans-serif`;
+    if(p.big>=2){ctx.shadowColor=p.big===3?'rgba(255,220,140,.9)':'rgba(200,180,255,.9)';ctx.shadowBlur=14}
+    ctx.fillStyle=p.big===3?`rgba(255,232,160,${a})`:p.big===2?`rgba(235,225,255,${a})`:`rgba(255,255,255,${a})`;
+    ctx.fillText('+'+p.n.toLocaleString('en-US'),p.x,p.y-rise*Math.sqrt(k));
+    ctx.shadowBlur=0;
+  }
+}
+// ── 力道：左右傾斜手機（往右傾力道大、往左傾力道小）；不支援時改用手指在盤面左右滑動 ──
+var pTarget=+power.value,pNow=+power.value,tiltSeen=false;
+function tickPower(){
+  pNow+=(pTarget-pNow)*.18;                            // 平滑處理，避免手抖造成力道亂跳
+  const v=Math.round(pNow);
+  if(+power.value!==v){power.value=v;$('pwv').textContent=v}
+  $('pdot').style.left=pNow+'%';
+}
+function onTilt(e){
+  if(e.gamma==null)return;tiltSeen=true;
+  const g=Math.max(-30,Math.min(30,e.gamma));        // 左右各傾 30 度就是最小／最大
+  pTarget=(g+30)/60*100;
+}
+async function enableTilt(){
+  const note=$('tiltNote');
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+      const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted')throw 0;
+    }
+    addEventListener('deviceorientation',onTilt);
+  }catch(e){}
+  setTimeout(()=>{if(!tiltSeen)note.textContent='這個環境讀不到傾斜感測器，請用手指在盤面上左右滑動調整力道。'},1500);
+}
+let dragX=null;
+cv.addEventListener('pointerdown',e=>{dragX=e.clientX;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(dragX===null)return;pTarget=Math.max(0,Math.min(100,pTarget+(e.clientX-dragX)*.4));dragX=e.clientX});
+['pointerup','pointercancel'].forEach(t=>cv.addEventListener(t,()=>{dragX=null}));
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')pTarget=Math.min(100,pTarget+5);if(e.key==='ArrowLeft')pTarget=Math.max(0,pTarget-5)});
+// ── 盤面大小：依螢幕剩餘空間等比例縮放 ──
+const stage=document.querySelector('.stage');
+function fitBoard(){                                   // 玻璃框貼著盤面：先算盤面能多大，框再跟著盤面的大小
+  const r=stage.getBoundingClientRect(),aw=r.width-16,ah=r.height-16,wv=Math.floor(Math.min(aw,ah*W/H)),hv=Math.floor(wv*H/W);
+  cv.style.width=wv+'px';cv.style.height=hv+'px';
+  // 畫布的實際像素＝顯示大小 × 螢幕像素密度，所以在 Retina 手機或 4K 螢幕上都是原生解析度，不會被放大糊掉
+  const k=wv*(window.devicePixelRatio||1)/W;
+  cv.width=Math.round(W*k);cv.height=Math.round(H*k);ctx.setTransform(k,0,0,k,0,0);
+}
+new ResizeObserver(fitBoard).observe(stage);
+matchMedia(`(resolution: ${window.devicePixelRatio||1}dppx)`).addEventListener?.('change',fitBoard);
+// ── 暫停、持玉、設定面板 ──
+var setOpen=false,outShown=false;
+const scrim=$('scrim');
+function closeSheets(){document.querySelectorAll('.sheet').forEach(x=>x.classList.remove('show'));scrim.classList.remove('show');setOpen=false;S.paused=false}
+function openSheet(id){closeSheets();S.paused=true;$(id).classList.add('show');scrim.classList.add('show')}
+function openBalls(empty){
+  $('ballTitle').textContent=empty?'珠子用完了':'增加持玉';
+  $('ballNote').textContent=empty?'加一些珠子就能繼續；珠數也可以當成計時器。':'用珠數決定想玩多久，也能當計時器。';
+  const lose=S.fired>80?Math.max(.3,(S.start-S.balls)/S.fired):.7;   // 每發一顆實際淨消耗多少（含贏回）
+  document.querySelectorAll('[data-add]').forEach(b=>{const n=+b.dataset.add,min=(S.balls+n)/(150*lose);b.querySelector('small').textContent=`加完共約 ${min<1?'不到 1':Math.round(min)} 分鐘`});
+  openSheet('ballSheet');
+}
+function addBalls(n){S.balls+=n;S.start+=n;outShown=false;closeSheets();if(msg.textContent.startsWith('珠子'))msg.textContent=''}
+$('ballsBtn').addEventListener('click',()=>openBalls(false));
+document.querySelectorAll('[data-add]').forEach(b=>b.addEventListener('click',()=>addBalls(+b.dataset.add)));
+$('scoreBtn').addEventListener('click',()=>{openSheet('setSheet');setOpen=true;ui()});
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeSheets));
+scrim.addEventListener('click',()=>{if(!(S.balls<=0&&outShown))closeSheets()});
+// ── 開始畫面：同時解鎖音效與傾斜權限（iOS 規定要由使用者點擊觸發）──
+S.paused=true;setLook('glass');
+$('startBtn').addEventListener('click',async()=>{
+  audio();await enableTilt();
+  $('startOv').classList.add('gone');S.paused=false;
+});
+
+}
+
+</script>
+</body>
+</html>
