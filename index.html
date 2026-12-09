@@ -151,15 +151,15 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <h2 id="setTitle">暫停中</h2>
   <p class="note">調整完按「繼續」回到遊戲。按「繼續」時會以當下的手機姿勢重新校正力道。</p>
   <div class="row"><label for="sceneSel">窗外景色</label><select id="sceneSel"><option value="cosmos">深邃宇宙</option><option value="nebula">星雲</option><option value="mars">火星</option><option value="blackhole">黑洞</option><option value="galaxy">螺旋星系</option><option value="night">夜景光點</option><option value="photo" disabled>我的照片（請先載入）</option></select><label class="file" for="photoFile">載入照片</label><input type="file" id="photoFile" accept="image/*" class="hidefile"><label class="chk"><input type="checkbox" id="animBg">動態背景（較耗電）</label></div>
-  <div class="row"><label for="bgSel">背景音</label><select id="bgSel"><option value="off">關閉</option><option value="ocean">海浪</option><option value="rain">雨</option><option value="white">白噪音</option><option value="pink">粉紅噪音</option><option value="brown" selected>棕噪音</option><option value="file" disabled>自訂音檔</option></select><input type="range" id="bgVol" min="0" max="100" value="50" aria-label="背景音音量"></div>
+  <div class="row"><label for="bgSel">背景音</label><select id="bgSel"><option value="off" selected>關閉</option><option value="ocean">海浪</option><option value="rain">雨</option><option value="white">白噪音</option><option value="pink">粉紅噪音</option><option value="brown">棕噪音</option><option value="file" disabled>自訂音檔</option></select><input type="range" id="bgVol" min="0" max="100" value="50" aria-label="背景音音量"></div>
   <div class="row"><label for="bf">頌缽音高</label><input type="range" id="bf" min="0" max="1000" value="460"><span id="bfv" class="bfv">262 Hz（C4）</span><label class="chk"><input type="checkbox" id="snap" checked>對齊音階</label><button id="ding" type="button">試聽</button></div>
   <div class="row"><label for="jpTone">大獎音色</label><select id="jpTone"><option value="handpan" selected>手碟</option><option value="kalimba">卡林巴</option><option value="bell">原本鈴聲</option></select><button id="jpTry" type="button">試聽</button></div>
-  <div class="row"><label for="dropTone">撞釘音色</label><select id="dropTone"><option value="water" selected>水琴窟水滴</option><option value="furin">日本風鈴</option><option value="koshi">Koshi 風鈴</option></select><button id="dropTry" type="button">試聽</button></div>
+  <div class="row"><label for="dropTone">撞釘音色</label><select id="dropTone"><option value="water">水琴窟水滴</option><option value="furin" selected>日本風鈴</option><option value="koshi">Koshi 風鈴</option></select><button id="dropTry" type="button">試聽</button></div>
   <div class="row"><label for="width">音場寬度</label><input type="range" id="width" min="0" max="100" value="80"></div>
   <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
   <div class="row"><label for="perfMon">效能監測</label><label class="chk"><input type="checkbox" id="perfMon">在畫面角落顯示（測試用）</label></div>
   <div class="stats" id="stats"></div>
-  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-X</p>
+  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-Y</p>
   <div class="sheetfoot"><div class="more" id="more">往下還有設定<i></i></div><button class="go" type="button" data-close>繼續</button></div>
 </section>
 
@@ -233,6 +233,7 @@ for(let r=0;r<13;r++){
   }
 }
 pins.push({x:168,y:410,n:9},{x:192,y:410,n:9});          // 命釘：夾住始動口的兩根，開口寬度決定好不好進
+for(let x=25;x<=W-25;x+=30)if(Math.abs(x-180)>40)pins.push({x,y:H-17,n:0,low:true});   // 最下排：OUT 兩側，聽珠子離開前的最後一響（不影響任何入賞口）
 
 // ===== 盤面：入賞口 =====
 const pockets=[
@@ -338,6 +339,31 @@ function koshiVoice(i,g,t,sp){                     // Koshi 風鈴：竹筒內 8
     chimePartial(bus,f*5.404,g*.4*a,.22,t0,2.6);
   }
 }
+// ── 最下排的聲音：上方是風鈴 → 地底水琴窟；上方是水琴窟 → 低音木琴 ──
+// 音色和上方明顯不同，大腦較容易把上下聽成兩個獨立的層（Bregman 聽覺場景分析）
+// 「在下方」的線索：HRTF 放在下方、身體遮蔽讓高頻變少（聲音較悶）、音高較低（低音＝下方）
+function lowNote(i){                                   // 低一個八度，並同樣避開正在響的頌缽泛音
+  const n=dropNotes().map(f=>f/2);if(!n.length)return BOWL/2;
+  const k=Math.round(i/9*(n.length-1));
+  for(let s=0;s<n.length;s++)for(const j of [k+s,k-s]){if(j<0||j>=n.length)continue;const f=n[j]*(.99+Math.random()*.02);if(!clashes(f))return f}
+  return n[k];
+}
+function lowVoice(i,g,t,pos,deepWater){
+  const f=lowNote(i)*TUNE,dest=AC.createBiquadFilter();g*=.7;   // 約小 3 dB：每顆珠子旅程結束的餘韻
+  dest.type='lowpass';dest.frequency.value=deepWater?1500:1800;dest.connect(outAz(pos,amb,deepWater?2:1.2));
+  const env=(fr,a,att,d,t0=t)=>{const o=AC.createOscillator(),v=AC.createGain();o.frequency.value=fr;
+    v.gain.setValueAtTime(0,t0);v.gain.linearRampToValueAtTime(a,t0+att);v.gain.exponentialRampToValueAtTime(.0001,t0+d);
+    o.connect(v);v.connect(dest);o.start(t0);o.stop(t0+d+.05);return o};
+  if(deepWater){                                       // 地底水琴窟：較低的「噗」＋更深、更長的甕內共鳴
+    const o=env(f,g*.5,.01,.12);o.frequency.setValueAtTime(f*.55,t);o.frequency.exponentialRampToValueAtTime(f,t+.04);
+    env(f,g*.55,.02,2.6,t+.012);env(f*1.003,g*.25,.03,2.2,t+.012);env(f*2.01,g*.08,.02,.9,t+.012);
+  }else{                                               // 低音木琴：木條的泛音約 1：4：10，柔軟的毛線槌
+    env(f,g*.9,.003,1.3);env(f*3.98,g*.2,.002,.22);env(f*9.9,g*.05,.002,.07);
+    const nb=AC.createBufferSource(),lp=AC.createBiquadFilter(),nv=AC.createGain();
+    nb.buffer=noise;lp.type='lowpass';lp.frequency.value=1200;nv.gain.setValueAtTime(g*.4,t);nv.gain.exponentialRampToValueAtTime(.0001,t+.015);
+    nb.connect(lp);lp.connect(nv);nv.connect(dest);nb.start(t);nb.stop(t+.03);
+  }
+}
 function waterDrop(p,sp,x){
   if(!live())return;
   const now=AC.currentTime,flow=rhythm.value==='flow',dt=$('dropTone').value,chime=dt!=='water';
@@ -360,6 +386,7 @@ function waterDrop(p,sp,x){
   const tilt=Math.min(1.05,Math.max(.7,Math.pow(700/f0,.35)));
   // 再降約 3 dB，讓水滴「浮在」棕噪音上：背景雜訊會部分遮蔽目標聲音，使它聽起來更柔、更融入（部分遮蔽效應）
   const w=WIDTH.value/100,g=Math.min(.075,.035+sp*.012)*accent*.8*tilt*.7;
+  if(p.low)return lowVoice(i,g,t,{...spot(x,p.y,w),far:.3,near:0,low:true},chime);   // 最下排：地底／腳邊的聲音
   const pos=spot(x,p.y,w);                             // 以「坐在 START 口」的位置計算左右與遠近
   if(chime){return dt==='furin'?furinVoice(f,g,t,pos):koshiVoice(i,g,t,pos)}
   const dest=AC.createBiquadFilter();
@@ -493,13 +520,13 @@ function audio(){
 // 最下面幾排離耳朵很近：加上「近場效應」——聲源在一公尺內時，近側耳更大聲、遠側耳更小、低頻變厚，就是 ASMR「貼耳」的感覺
 let pinTop=null,pinBot=null;
 function spot(x,y,w){                                 // 釘子位置 → {p 左右, far 遠近 0～1, near 貼耳程度 0～1}
-  if(pinTop===null){pinTop=Math.min(...pins.map(q=>q.y));pinBot=Math.max(...pins.map(q=>q.y))}
+  if(pinTop===null){const up=pins.filter(q=>!q.low);pinTop=Math.min(...up.map(q=>q.y));pinBot=Math.max(...up.map(q=>q.y))}
   const px=(x/W)*2-1,far=Math.max(0,Math.min(1,(pinBot-y)/(pinBot-pinTop)));
   return {p:Math.sign(px)*Math.pow(Math.abs(px),.8)*w,far,near:Math.max(0,(.22-far)/.22)};
 }
 function outAz(sp,bus=master,wet=1){                  // 依方位角＋距離擺放；回傳入口節點
-  const a=Math.max(-1,Math.min(1,sp.p))*1.4,r=.8+.8*sp.far,P=panner();
-  place(P,Math.sin(a)*r,.1+.3*sp.far,-Math.cos(a)*r,AC.currentTime);   // 越遠也越高一點（在你上方的盤面）
+  const a=Math.max(-1,Math.min(1,sp.p))*1.4,r=sp.low?.95:.8+.8*sp.far,P=panner();
+  place(P,Math.sin(a)*r*(sp.low?.8:1),sp.low?-.6:.1+.3*sp.far,-Math.cos(a)*r*(sp.low?.8:1),AC.currentTime);   // 最下排：放在你下方約 35 度   // 越遠也越高一點（在你上方的盤面）
   let tail=P;
   if(sp.near>0){                                       // 近場：近側耳 +2 dB、遠側耳最多 -5 dB、低頻加厚
     const n=sp.near,side=Math.min(1,Math.abs(sp.p)/.15),sl=AC.createChannelSplitter(2),mg=AC.createChannelMerger(2),gl=AC.createGain(),gr=AC.createGain(),sh=AC.createBiquadFilter();
