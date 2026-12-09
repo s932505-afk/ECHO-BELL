@@ -158,7 +158,7 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <div class="row"><label for="width">音場寬度</label><input type="range" id="width" min="0" max="100" value="60"></div>
   <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
   <div class="stats" id="stats"></div>
-  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-U</p>
+  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-V</p>
   <div class="sheetfoot"><div class="more" id="more">往下還有設定<i></i></div><button class="go" type="button" data-close>繼續</button></div>
 </section>
 
@@ -290,33 +290,49 @@ function voss(){vk++;for(let j=0;j<3;j++)if(vk%(1<<j)===0)vd[j]=Math.random();re
 // ── 風鈴音色（替代水琴窟水滴）：同樣走呼吸節律＋1/f 旋律、避開頌缽泛音，只換聲音本身 ──
 let chimes=0;
 const chimeHold=d=>{chimes++;setTimeout(()=>chimes--,d*1000)};
-function furinVoice(f,g,t,dest){                      // 日本風鈴（南部鐵器風）：清澈、餘韻長；舌片有時會連碰兩下「ちりん」
-  if(f<800)f*=2;chimeHold(2.5);
+// ── 讓風鈴「清澈又立體」的三個做法 ──
+// ① 起音要乾脆：耳朵判斷聲音位置主要靠起音的瞬間（左右耳到達時間差），起音軟糊就定位不清
+//    → 每個音一開始有 15 毫秒的明亮尖峰，再落到餘韻（水琴窟水滴聽起來清楚，也是因為這個尖峰）
+// ② 左右耳聽到的不完全一樣：每個泛音拆成一對微差頻率分放左右，再加一個 15 毫秒的反射到另一側（哈斯效應）
+//    → 聲音有寬度、會在頭裡緩緩浮動，而不是從一個點出來
+// ③ 清澈＝不糊：低泛音的餘韻縮短、最高泛音很快消失，殘響只送一部分，直達聲保持清楚
+function chimeBus(pan,y,lpf){
+  const mk=pp=>{const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=lpf;
+    f.connect(out(Math.max(-1,Math.min(1,pp)),y,-1,false,amb));const w=AC.createGain();w.gain.value=.32;f.connect(w);w.connect(verb);return f};
+  const L=mk(pan-.38),R=mk(pan+.38),d=AC.createDelay(.05),dg=AC.createGain();
+  d.delayTime.value=.015;dg.gain.value=.3;L.connect(d);d.connect(dg);dg.connect(R);   // 早期反射：左邊的聲音 15 毫秒後在右邊輕輕再出現一次
+  return [L,R];
+}
+function chimePartial(bus,f,a,d,t,beat){              // 一個泛音：一對微差頻率分放左右；起音尖峰後落到餘韻
+  [[f,bus[0]],[f+beat,bus[1]]].forEach(([fr,dst],k)=>{
+    const o=AC.createOscillator(),v=AC.createGain();o.frequency.value=fr;
+    const amp=a*(k?.85:1);
+    v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(amp*2.6,t+.0015);
+    v.gain.exponentialRampToValueAtTime(amp,t+.016);v.gain.exponentialRampToValueAtTime(.0001,t+d);
+    o.connect(v);v.connect(dst);o.start(t);o.stop(t+d+.05);
+  });
+}
+function furinVoice(f,g,t,pan,y){                     // 日本風鈴（南部鐵器風）：清澈、餘韻長；舌片有時會連碰兩下「ちりん」
+  if(f<800)f*=2;chimeHold(2.2);
+  const bus=chimeBus(pan,y,4200);
   const one=(t0,a)=>{
-    [[1,1,3.2,1.6],[2.92,.22,1.1,0],[5.2,.07,.35,0]].forEach(([m,amp,d,beat])=>{
-      [0,beat].forEach((bt,k)=>{if(k&&!bt)return;
-        const o=AC.createOscillator(),v=AC.createGain();o.frequency.value=f*m+bt;
-        v.gain.setValueAtTime(0,t0);v.gain.linearRampToValueAtTime(g*5*amp*a*(k?.6:1),t0+.003);v.gain.exponentialRampToValueAtTime(.0001,t0+d);
-        o.connect(v);v.connect(dest);o.start(t0);o.stop(t0+d+.05)});
-    });
+    chimePartial(bus,f,g*8*a,2.4,t0,1.3);
+    chimePartial(bus,f*2.92,g*2.2*a,.9,t0,2.1);
+    chimePartial(bus,f*5.2,g*.7*a,.25,t0,3);
   };
   one(t,1);if(Math.random()<.35)one(t+.07+Math.random()*.08,.45);
 }
-function koshiVoice(i,g,t,dest){                      // Koshi 風鈴：竹筒內 8 根調音金屬棒，中央擊子一晃常連碰 1～3 根
-  const notes=dropNotes();if(!notes.length)return;chimeHold(3);
+function koshiVoice(i,g,t,pan,y){                     // Koshi 風鈴：竹筒內 8 根調音金屬棒，中央擊子一晃常連碰 1～3 根
+  const notes=dropNotes();if(!notes.length)return;chimeHold(2.6);
   const n=1+(Math.random()<.45)+(Math.random()<.2);let k=Math.round(i/9*(notes.length-1));
   for(let h=0;h<n;h++){
     const t0=t+h*(.06+Math.random()*.12),f=notes[Math.max(0,Math.min(notes.length-1,k))]*(1+(Math.random()-.5)*.003),a=h?.6:1;
-    if(clashes(f))continue;
-    [[1,1,3.6],[2.756,.16,1.1],[5.404,.05,.35]].forEach(([m,amp,d],q)=>{   // 自由兩端金屬棒的泛音比例 1 : 2.756 : 5.404
-      const o=AC.createOscillator(),v=AC.createGain();o.frequency.value=f*m*(q?1:1.0008);
-      v.gain.setValueAtTime(0,t0);v.gain.linearRampToValueAtTime(g*5.4*amp*a,t0+.004);v.gain.exponentialRampToValueAtTime(.0001,t0+d);
-      o.connect(v);v.connect(dest);o.start(t0);o.stop(t0+d+.05);
-    });
-    const nb=AC.createBufferSource(),bp=AC.createBiquadFilter(),nv=AC.createGain();   // 竹筒的木質「篤」
-    nb.buffer=noise;bp.type='bandpass';bp.frequency.value=900;bp.Q.value=3;nv.gain.setValueAtTime(g*1.2*a,t0);nv.gain.exponentialRampToValueAtTime(.0001,t0+.04);
-    nb.connect(bp);bp.connect(nv);nv.connect(dest);nb.start(t0);nb.stop(t0+.06);
     k+=Math.random()<.5?1:-1;
+    if(clashes(f))continue;
+    const bus=chimeBus(pan+(h?(Math.random()-.5)*.5:0),y,3600);   // 連碰的每根棒子位置略有不同
+    chimePartial(bus,f,g*6.5*a,2.8,t0,1.1);            // 自由兩端金屬棒的泛音比例 1 : 2.756 : 5.404
+    chimePartial(bus,f*2.756,g*1.2*a,.8,t0,1.8);
+    chimePartial(bus,f*5.404,g*.4*a,.22,t0,2.6);
   }
 }
 function waterDrop(p,sp,x){
@@ -341,11 +357,10 @@ function waterDrop(p,sp,x){
   const tilt=Math.min(1.05,Math.max(.7,Math.pow(700/f0,.35)));
   // 再降約 3 dB，讓水滴「浮在」棕噪音上：背景雜訊會部分遮蔽目標聲音，使它聽起來更柔、更融入（部分遮蔽效應）
   const w=WIDTH.value/100,g=Math.min(.075,.035+sp*.012)*accent*.8*tilt*.7;
+  if(chime){const pn=((x/W)*1.8-.9)*w,yy=(.9-p.y/H*1.8)*w;return dt==='furin'?furinVoice(f,g,t,pn,yy):koshiVoice(i,g,t,pn,yy)}
   const pan=((x/W)*1.8-.9)*w,dest=AC.createBiquadFilter();  // 寬度可調；距離放遠一點，聲音更柔
-  dest.type='lowpass';dest.frequency.value=dt==='furin'?3200:2400;dest.connect(out(pan,(.9-p.y/H*1.8)*w,-1,true,amb));
+  dest.type='lowpass';dest.frequency.value=2400;dest.connect(out(pan,(.9-p.y/H*1.8)*w,-1,true,amb));
   const wet=AC.createGain();wet.gain.value=.5;dest.connect(wet);wet.connect(verb);   // 多送一點到殘響：聲音更遠、更空靈，不那麼直接   // 削掉刺耳高頻
-  if(dt==='furin')return furinVoice(f,g,t,dest);
-  if(dt==='koshi')return koshiVoice(i,g,t,dest);
   const o=AC.createOscillator(),v=AC.createGain();
   o.frequency.setValueAtTime(f*.62,t);o.frequency.exponentialRampToValueAtTime(f,t+.03);   // 氣泡上浮：音高快速上滑
   v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g*.45,t+.008);v.gain.exponentialRampToValueAtTime(.0001,t+.09);   // 起音的「噗」再放輕，以甕內餘韻為主
