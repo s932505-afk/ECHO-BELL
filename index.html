@@ -154,10 +154,11 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <div class="row"><label for="bgSel">背景音</label><select id="bgSel"><option value="off">關閉</option><option value="ocean">海浪</option><option value="rain">雨</option><option value="white">白噪音</option><option value="pink">粉紅噪音</option><option value="brown" selected>棕噪音</option><option value="file" disabled>自訂音檔</option></select><input type="range" id="bgVol" min="0" max="100" value="50" aria-label="背景音音量"></div>
   <div class="row"><label for="bf">頌缽音高</label><input type="range" id="bf" min="0" max="1000" value="460"><span id="bfv" class="bfv">262 Hz（C4）</span><label class="chk"><input type="checkbox" id="snap" checked>對齊音階</label><button id="ding" type="button">試聽</button></div>
   <div class="row"><label for="jpTone">大獎音色</label><select id="jpTone"><option value="handpan" selected>手碟</option><option value="kalimba">卡林巴</option><option value="bell">原本鈴聲</option></select><button id="jpTry" type="button">試聽</button></div>
-  <div class="row"><label for="width">水滴寬度</label><input type="range" id="width" min="0" max="100" value="60"></div>
+  <div class="row"><label for="dropTone">撞釘音色</label><select id="dropTone"><option value="water" selected>水琴窟水滴</option><option value="furin">日本風鈴</option><option value="koshi">Koshi 風鈴</option></select><button id="dropTry" type="button">試聽</button></div>
+  <div class="row"><label for="width">音場寬度</label><input type="range" id="width" min="0" max="100" value="60"></div>
   <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
   <div class="stats" id="stats"></div>
-  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-T</p>
+  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-U</p>
   <div class="sheetfoot"><div class="more" id="more">往下還有設定<i></i></div><button class="go" type="button" data-close>繼續</button></div>
 </section>
 
@@ -286,9 +287,42 @@ let lastDrop=0,nextSlot=0,vk=0;const vd=[Math.random(),Math.random(),Math.random
 //   研究顯示「有規律但不死板」的循環最能引發 ASMR；完全規律反而效果較差
 // ③留白（間）：大約每 4 個循環有一次整段安靜，讓耳朵休息，也讓下一滴更有存在感
 function voss(){vk++;for(let j=0;j<3;j++)if(vk%(1<<j)===0)vd[j]=Math.random();return Math.min(9,Math.floor((vd[0]+vd[1]+vd[2])/3*10))}
+// ── 風鈴音色（替代水琴窟水滴）：同樣走呼吸節律＋1/f 旋律、避開頌缽泛音，只換聲音本身 ──
+let chimes=0;
+const chimeHold=d=>{chimes++;setTimeout(()=>chimes--,d*1000)};
+function furinVoice(f,g,t,dest){                      // 日本風鈴（南部鐵器風）：清澈、餘韻長；舌片有時會連碰兩下「ちりん」
+  if(f<800)f*=2;chimeHold(2.5);
+  const one=(t0,a)=>{
+    [[1,1,3.2,1.6],[2.92,.22,1.1,0],[5.2,.07,.35,0]].forEach(([m,amp,d,beat])=>{
+      [0,beat].forEach((bt,k)=>{if(k&&!bt)return;
+        const o=AC.createOscillator(),v=AC.createGain();o.frequency.value=f*m+bt;
+        v.gain.setValueAtTime(0,t0);v.gain.linearRampToValueAtTime(g*5*amp*a*(k?.6:1),t0+.003);v.gain.exponentialRampToValueAtTime(.0001,t0+d);
+        o.connect(v);v.connect(dest);o.start(t0);o.stop(t0+d+.05)});
+    });
+  };
+  one(t,1);if(Math.random()<.35)one(t+.07+Math.random()*.08,.45);
+}
+function koshiVoice(i,g,t,dest){                      // Koshi 風鈴：竹筒內 8 根調音金屬棒，中央擊子一晃常連碰 1～3 根
+  const notes=dropNotes();if(!notes.length)return;chimeHold(3);
+  const n=1+(Math.random()<.45)+(Math.random()<.2);let k=Math.round(i/9*(notes.length-1));
+  for(let h=0;h<n;h++){
+    const t0=t+h*(.06+Math.random()*.12),f=notes[Math.max(0,Math.min(notes.length-1,k))]*(1+(Math.random()-.5)*.003),a=h?.6:1;
+    if(clashes(f))continue;
+    [[1,1,3.6],[2.756,.16,1.1],[5.404,.05,.35]].forEach(([m,amp,d],q)=>{   // 自由兩端金屬棒的泛音比例 1 : 2.756 : 5.404
+      const o=AC.createOscillator(),v=AC.createGain();o.frequency.value=f*m*(q?1:1.0008);
+      v.gain.setValueAtTime(0,t0);v.gain.linearRampToValueAtTime(g*5.4*amp*a,t0+.004);v.gain.exponentialRampToValueAtTime(.0001,t0+d);
+      o.connect(v);v.connect(dest);o.start(t0);o.stop(t0+d+.05);
+    });
+    const nb=AC.createBufferSource(),bp=AC.createBiquadFilter(),nv=AC.createGain();   // 竹筒的木質「篤」
+    nb.buffer=noise;bp.type='bandpass';bp.frequency.value=900;bp.Q.value=3;nv.gain.setValueAtTime(g*1.2*a,t0);nv.gain.exponentialRampToValueAtTime(.0001,t0+.04);
+    nb.connect(bp);bp.connect(nv);nv.connect(dest);nb.start(t0);nb.stop(t0+.06);
+    k+=Math.random()<.5?1:-1;
+  }
+}
 function waterDrop(p,sp,x){
   if(!live())return;
-  const now=AC.currentTime,flow=rhythm.value==='flow';
+  const now=AC.currentTime,flow=rhythm.value==='flow',dt=$('dropTone').value,chime=dt!=='water';
+  if(chime&&chimes>=7)return;                        // 風鈴餘韻長，同時最多約 7 個在響，避免糊掉
   let t,i,accent=1;
   if(flow){
     if(now<nextSlot)return;
@@ -296,7 +330,7 @@ function waterDrop(p,sp,x){
     const cyc=Math.floor(slot/8),pos=slot%8;
     if(cyc%4===3&&Math.random()<.7){nextSlot=(cyc+1)*8*G;return}   // 留白
     t=slot*G+(Math.random()-.5)*.05;                  // ±25 毫秒的人味
-    nextSlot=slot*G+G*(Math.random()<.4?2:1);         // 有時跳過一格，疏密自然變化
+    nextSlot=slot*G+G*(chime?(Math.random()<.5?4:3):(Math.random()<.4?2:1));   // 風鈴比水滴疏：像微風偶爾吹動         // 有時跳過一格，疏密自然變化
     if(pos===0)accent=1.25;                           // 每循環第一滴稍重，形成輕微的節拍感
     i=voss();
   }else{
@@ -308,8 +342,10 @@ function waterDrop(p,sp,x){
   // 再降約 3 dB，讓水滴「浮在」棕噪音上：背景雜訊會部分遮蔽目標聲音，使它聽起來更柔、更融入（部分遮蔽效應）
   const w=WIDTH.value/100,g=Math.min(.075,.035+sp*.012)*accent*.8*tilt*.7;
   const pan=((x/W)*1.8-.9)*w,dest=AC.createBiquadFilter();  // 寬度可調；距離放遠一點，聲音更柔
-  dest.type='lowpass';dest.frequency.value=2400;dest.connect(out(pan,(.9-p.y/H*1.8)*w,-1,true,amb));
+  dest.type='lowpass';dest.frequency.value=dt==='furin'?3200:2400;dest.connect(out(pan,(.9-p.y/H*1.8)*w,-1,true,amb));
   const wet=AC.createGain();wet.gain.value=.5;dest.connect(wet);wet.connect(verb);   // 多送一點到殘響：聲音更遠、更空靈，不那麼直接   // 削掉刺耳高頻
+  if(dt==='furin')return furinVoice(f,g,t,dest);
+  if(dt==='koshi')return koshiVoice(i,g,t,dest);
   const o=AC.createOscillator(),v=AC.createGain();
   o.frequency.setValueAtTime(f*.62,t);o.frequency.exponentialRampToValueAtTime(f,t+.03);   // 氣泡上浮：音高快速上滑
   v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g*.45,t+.008);v.gain.exponentialRampToValueAtTime(.0001,t+.09);   // 起音的「噗」再放輕，以甕內餘韻為主
@@ -539,17 +575,32 @@ function click(g,pan,when=0){                         // 極短的高頻觸碰�
 }
 // ── 大入賞口音色：和頌缽同調的五聲音階，從頌缽主音起往上走兩個八度 ──
 function jpNote(i){let b=BOWL;while(b>330)b/=2;while(b<165)b*=2;i=Math.max(0,Math.min(9,i));return b*2**((SCALE[i%5]+12*Math.floor(i/5))/12)}
-function handpan(f,pan=0,when=0){                    // 手碟：泛音排得很整齊（基音、八度、八度上的五度），起音柔軟、尾音溫暖
+function handpan(f,pan=0,when=0){                    // 手碟 v2：更接近真實的質感
   if(!live())return;
-  const t=AC.currentTime+when,o=out(pan,0,-.5);
-  [[1,.16,3.2],[1.0016,.07,2.8],[2,.07,1.9],[3,.035,1.1],[4.02,.012,.5]].forEach(([m,a,d])=>{
-    const x=AC.createOscillator(),v=AC.createGain();x.type='sine';x.frequency.value=f*m*TUNE;
-    v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(a,t+.012);v.gain.exponentialRampToValueAtTime(.0001,t+d);
-    x.connect(v);v.connect(o);x.start(t);x.stop(t+d+.05);
-  });
-  const src=AC.createBufferSource(),lp=AC.createBiquadFilter(),v=AC.createGain();   // 指腹拍擊鋼面的「噗」
-  src.buffer=noise;lp.type='lowpass';lp.frequency.value=900;v.gain.setValueAtTime(.05,t);v.gain.exponentialRampToValueAtTime(.0001,t+.05);
-  src.connect(lp);lp.connect(v);v.connect(o);src.start(t);src.stop(t+.08);
+  const t=AC.currentTime+when,vel=.92+Math.random()*.16;   // 每一下力道略有不同，像真人在打
+  const oL=out(pan-.22,0,-.5),oR=out(pan+.22,0,-.5),oC=out(pan,0,-.5);
+  const sp=AC.createGain();sp.gain.value=.35;oC.connect(sp);sp.connect(hall);   // 送一點到大殘響：鋼殼內的空間感
+  const env=(x,dest,a,att,d,peak=att)=>{const v=AC.createGain();
+    v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(a*vel,t+peak);v.gain.exponentialRampToValueAtTime(.0001,t+d);
+    x.connect(v);v.connect(dest);x.start(t);x.stop(t+d+.05)};
+  const osc=(fr,glide)=>{const x=AC.createOscillator();x.type='sine';
+    if(glide){x.frequency.setValueAtTime(fr*TUNE*1.006,t);x.frequency.exponentialRampToValueAtTime(fr*TUNE,t+.08)}   // 敲下瞬間音高略高，隨即落定
+    else x.frequency.value=fr*TUNE;return x};
+  // ① 基音：一對差 0.7 Hz 的頻率分放左右 → 緩慢的「嗡～」顫動，聲音在頭內微微浮動
+  env(osc(f,1),oL,.09,.012,3.6);env(osc(f+.7,1),oR,.09,.012,3.4);
+  // ② 八度泛音：比基音晚一點才到最亮（能量從基音轉移過去），這是手碟「歌唱感」的來源
+  env(osc(f*2),oC,.055,.012,2.4,.045);
+  // ③ 八度上的五度（3 倍）與更高泛音：提供金屬光澤，較快消失
+  env(osc(f*3),oL,.022,.01,1.3);env(osc(f*3.003),oR,.02,.01,1.2);env(osc(f*4.01),oC,.007,.006,.45);
+  // ④ 共鳴：整個鋼殼與中央 Ding 跟著輕輕共振（主音低八度＋五度），很小聲但讓聲音更厚
+  const r=jpNote(0);env(osc(r/2),oC,.022,.04,1.8,.06);env(osc(r*1.5),oC,.008,.05,2.6,.12);
+  // ⑤ 指腹拍擊：低頻的「噗」加上一點落在八度附近的觸碰聲
+  const n1=AC.createBufferSource(),lp=AC.createBiquadFilter(),v1=AC.createGain();
+  n1.buffer=noise;lp.type='lowpass';lp.frequency.value=700;v1.gain.setValueAtTime(.06*vel,t);v1.gain.exponentialRampToValueAtTime(.0001,t+.045);
+  n1.connect(lp);lp.connect(v1);v1.connect(oC);n1.start(t);n1.stop(t+.07);
+  const n2=AC.createBufferSource(),bp=AC.createBiquadFilter(),v2=AC.createGain();
+  n2.buffer=noise;bp.type='bandpass';bp.frequency.value=f*2;bp.Q.value=4;v2.gain.setValueAtTime(.05*vel,t);v2.gain.exponentialRampToValueAtTime(.0001,t+.03);
+  n2.connect(bp);bp.connect(v2);v2.connect(oC);n2.start(t);n2.stop(t+.05);
 }
 function kalimba(f,pan=0,when=0){                    // 卡林巴：清亮的撥奏，基音加一個很快消失的高泛音
   if(!live())return;
@@ -1062,6 +1113,8 @@ function setBowl(){
 try{const v=JSON.parse(localStorage.getItem('pachinko-bowl'));if(v){bf.value=v.v;snap.checked=v.snap}}catch(e){}
 setBowl();
 bf.addEventListener('input',setBowl);snap.addEventListener('change',setBowl);
+$('dropTry').addEventListener('click',()=>{audio();if(!live())return;
+  for(let i=0;i<24;i++)setTimeout(()=>{const pin=pins[Math.floor(Math.random()*pins.length)];waterDrop(pin,1.2+Math.random(),pin.x)},i*230)});
 $('jpTry').addEventListener('click',()=>{audio();if(!live())return;const k=$('jpTone').value;
   for(let i=0;i<10;i++){const f=jpNote(i),pan=(i%5-2)*.18,w=i*.45;
     if(k==='bell')setTimeout(()=>SFX.coin(),w*1000);else (k==='kalimba'?kalimba:handpan)(f,pan,w)}});
