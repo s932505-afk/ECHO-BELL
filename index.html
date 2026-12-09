@@ -159,7 +159,7 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
   <div class="row"><label for="perfMon">效能監測</label><label class="chk"><input type="checkbox" id="perfMon">在畫面角落顯示（測試用）</label></div>
   <div class="stats" id="stats"></div>
-  <p class="note" style="text-align:center;margin:4px 0 0">版本 1210-C</p>
+  <p class="note" style="text-align:center;margin:4px 0 0">版本 1210-D</p>
   <div class="sheetfoot"><div class="more" id="more">往下還有設定<i></i></div><button class="go" type="button" data-close>繼續</button></div>
 </section>
 
@@ -202,7 +202,7 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <input type="range" id="power" min="0" max="100" value="38"><span id="pw"></span>
   <button id="fire" type="button"></button><input type="checkbox" id="auto" checked>
   <select id="rate"><option value="150" selected>150</option></select>
-  <select id="odds"><option value="99" selected>99</option></select>
+  <select id="odds"><option value="45" selected>45</option></select>
   <button id="refill" type="button"></button>
   <select id="look"><option value="classic">classic</option><option value="glass" selected>glass</option></select>
   <input type="range" id="blur" min="0" max="40" value="18"><span id="blurV"></span>
@@ -243,7 +243,7 @@ const pockets=[
 ];
 
 // ===== 遊戲狀態 =====
-const S={balls:250,start:250,fired:0,spins:0,hits:0,kakuhen:false,odds:99,queue:[],spin:null,jp:null,firing:false,cool:0};
+const S={balls:250,start:250,fired:0,spins:0,hits:0,kakuhen:false,odds:45,queue:[],spin:null,jp:null,firing:false,cool:0};
 const balls=[];
 const $=id=>document.getElementById(id);
 const lcd=document.querySelector('.lcd'),power=$('power'),auto=$('auto'),rate=$('rate'),msg=$('msg'),reels=[$('r0'),$('r1'),$('r2')],holds=[...document.querySelectorAll('.hold i')];
@@ -811,7 +811,7 @@ function onPocket(k){
 }
 
 // ===== 抽選 =====
-function lottery(){const n=S.kakuhen?Math.round(S.odds/10):S.odds;return Math.random()*n<1}
+function lottery(){const n=S.kakuhen?Math.round(S.odds/5):S.odds;return Math.random()*n<1}   // 大當 1/45（平均約 4～5 分鐘一次）；確變中提高 5 倍（約 1/9），保留連莊但不會一直停在高潮
 const d9=()=>1+Math.floor(Math.random()*9);
 const other=a=>{let c;do{c=d9()}while(c===a);return c};
 function startSpin(){
