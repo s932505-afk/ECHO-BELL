@@ -151,7 +151,7 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <h2 id="setTitle">暫停中</h2>
   <p class="note">調整完按「繼續」回到遊戲。按「繼續」時會以當下的手機姿勢重新校正力道。</p>
   <div class="row"><label for="sceneSel">窗外景色</label><select id="sceneSel"><option value="cosmos">深邃宇宙</option><option value="nebula">星雲</option><option value="mars">火星</option><option value="blackhole">黑洞</option><option value="galaxy">螺旋星系</option><option value="night">夜景光點</option><option value="photo" disabled>我的照片（請先載入）</option></select><label class="file" for="photoFile">載入照片</label><input type="file" id="photoFile" accept="image/*" class="hidefile"><label class="chk"><input type="checkbox" id="animBg">動態背景（較耗電）</label></div>
-  <div class="row"><label for="bgSel">背景音</label><select id="bgSel"><option value="off" selected>關閉</option><option value="ocean">海浪</option><option value="rain">雨</option><option value="white">白噪音</option><option value="pink">粉紅噪音</option><option value="brown">棕噪音</option><option value="file" disabled>自訂音檔</option></select><input type="range" id="bgVol" min="0" max="100" value="50" aria-label="背景音音量"></div>
+  <div class="row"><label for="bgSel">背景音</label><select id="bgSel"><option value="off" selected>關閉</option><option value="ocean">海浪</option><option value="rain">雨</option><option value="white">白噪音</option><option value="pink">粉紅噪音</option><option value="brown">棕噪音</option><option value="file" disabled>自訂音檔</option></select><input type="range" id="bgVol" min="0" max="100" value="50" aria-label="背景音音量"><label class="chk"><input type="checkbox" id="rainOn" checked>雨聲底層（隨珠子多寡輕輕起伏）</label></div>
   <div class="row"><label for="bf">頌缽音高</label><input type="range" id="bf" min="0" max="1000" value="460"><span id="bfv" class="bfv">262 Hz（C4）</span><label class="chk"><input type="checkbox" id="snap" checked>對齊音階</label><button id="ding" type="button">試聽</button></div>
   <div class="row"><label for="jpTone">大獎音色</label><select id="jpTone"><option value="handpan" selected>手碟</option><option value="kalimba">卡林巴</option><option value="bell">原本鈴聲</option></select><button id="jpTry" type="button">試聽</button></div>
   <div class="row"><label for="dropTone">撞釘音色</label><select id="dropTone"><option value="water">水琴窟水滴</option><option value="furin" selected>日本風鈴</option><option value="koshi">Koshi 風鈴</option></select><button id="dropTry" type="button">試聽</button></div>
@@ -159,7 +159,7 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
   <div class="row"><label for="perfMon">效能監測</label><label class="chk"><input type="checkbox" id="perfMon">在畫面角落顯示（測試用）</label></div>
   <div class="stats" id="stats"></div>
-  <p class="note" style="text-align:center;margin:4px 0 0">版本 1210-A</p>
+  <p class="note" style="text-align:center;margin:4px 0 0">版本 1210-B</p>
   <div class="sheetfoot"><div class="more" id="more">往下還有設定<i></i></div><button class="go" type="button" data-close>繼續</button></div>
 </section>
 
@@ -208,7 +208,7 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <input type="range" id="blur" min="0" max="40" value="18"><span id="blurV"></span>
   <select id="timbre"><option value="water" selected>water</option></select>
   <select id="rhythm"><option value="flow" selected>flow</option></select>
-  <input type="checkbox" id="rainOn" checked><input type="checkbox" id="t432">
+  <input type="checkbox" id="t432">
   <input type="file" id="wfile"><span id="wcount"></span>
   <input type="file" id="bgFile"><span id="bgName"></span>
   <div class="reel" id="r0"></div><div class="reel" id="r1"></div><div class="reel" id="r2"></div><i id="pdot"></i><b id="pwv"></b>
@@ -338,20 +338,28 @@ function koshiVoice(i,g,t,sp){                     // Koshi 風鈴：竹筒內 8
     chimePartial(bus,f*5.404,g*.4*a,.22,t0,2.6);
   }
 }
-function waterDrop(p,sp,x){
+let focal=null,restCyc=-1,restOn=false;
+function waterDrop(p,sp,x,b){
   if(!live())return;
   const now=AC.currentTime,flow=rhythm.value==='flow',dt=$('dropTone').value,chime=dt!=='water';
   if(chime&&chimes>=7)return;                        // 風鈴餘韻長，同時最多約 7 個在響，避免糊掉
   let t,i,accent=1;
   if(flow){
-    if(now<nextSlot)return;
-    const G=.2,slot=Math.ceil((now+.01)/G);           // 對齊到下一個格點
-    const cyc=Math.floor(slot/8),pos=slot%8;
-    if(cyc%4===3&&Math.random()<.7){nextSlot=(cyc+1)*8*G;return}   // 留白
-    t=slot*G+(Math.random()-.5)*.05;                  // ±25 毫秒的人味
-    nextSlot=slot*G+G*(chime?(Math.random()<.5?4:3):(Math.random()<.4?2:1));   // 風鈴比水滴疏：像微風偶爾吹動         // 有時跳過一格，疏密自然變化
-    if(pos===0)accent=1.25;                           // 每循環第一滴稍重，形成輕微的節拍感
-    i=voss();
+    // ── 撞到的瞬間就發聲（聲音和畫面上的撞擊同步，大腦才會把聲音「綁」在那顆珠子上：Van der Burg 2008）──
+    // 呼吸節律改成控制「疏密」：1.6 秒一循環，最密與最疏之間緩慢起伏；約每 4 個循環有一次留白
+    // 優先順序：①主角珠子（一次跟隨一顆）②視線所在的下半部 ③上半部（較少、較輕）
+    if(b&&(!focal||!balls.includes(focal)))focal=b;
+    const cyc=Math.floor(now/1.6);
+    if(cyc!==restCyc){restCyc=cyc;restOn=cyc%4===3&&Math.random()<.7}
+    if(restOn)return;                                 // 留白
+    const br=1+.35*Math.cos(now/1.6*2*Math.PI);       // 呼吸：0.65～1.35 倍的間隔
+    const isF=b&&b===focal,low=p.y>=260;
+    const gap=(isF?(chime?.5:.22):low?(chime?1:.4):(chime?1.8:.7))*br,prob=isF?1:low?.45:.2;   // 整體密度和原本差不多，效能不增加
+    if(now-lastDrop<gap||Math.random()>prob)return;
+    lastDrop=now;t=now;accent=isF?1.12:low?1:.8;
+    // 音高（混合）：大致依撞擊高度（上方高音、下方低音），再用 1/f 旋律做 ±1.5 階的起伏
+    const hIdx=(1-(p.y-100)/312)*9;
+    i=Math.max(0,Math.min(9,Math.round(hIdx+(voss()-4.5)/3)));
   }else{
     if(now-lastDrop<.11+Math.random()*.08)return;lastDrop=now;t=now;i=p.n;
   }
@@ -483,6 +491,7 @@ function audio(){
     noise=AC.createBuffer(1,Math.floor(AC.sampleRate*2),AC.sampleRate);
     const nd=noise.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
     rainBed();
+    if(bowlSR&&bowlSR!==AC.sampleRate)scheduleBowls();
   }catch(e){AC=null}}
   if(AC&&AC.state==='suspended')AC.resume();
 }
@@ -552,26 +561,72 @@ function duck(when=0){                                // 頌缽響起時把水�
   const t=AC.currentTime+when;
   amb.gain.cancelScheduledValues(t);amb.gain.setTargetAtTime(.35,t,.04);amb.gain.setTargetAtTime(1,t+1.8,1.4);
 }
-function strikeBowl(f,g=.24,when=0){                  // 敲缽
+// ── 頌缽預先算好（A1）：缽的位置、音高、大殘響都是固定的 → 先在背景算成一段聲音，敲缽時直接播放 ──
+// 結果和即時計算相同，但最耗 CPU 的 6 秒大殘響與 3 個 3D 定位元件不必在遊戲中途突然啟動（這正是進 START 口時斷音的主因）
+function bowlVoices(ctx,f,g,t,outF,nb,tune){           // 頌缽的聲音本體：即時版和預先算好版共用同一份配方
   const P=[[1,1,14,2.1],[2.83,.5,9,3.2],[5.42,.2,5,4.6],[8.77,.06,2.2,6.3]];   // [倍率, 音量, 餘韻秒數, 拍頻 Hz]
-  P.forEach(([m,a,d])=>ringing.push({f:f*m,until:AC.currentTime+when+d*.8}));   // 記下正在響的頌缽泛音，水滴會避開它們
-  const t=AC.currentTime+when,L=bowlOut(-.45),R=bowlOut(.45);
+  const L=outF(-.45,.1),R=outF(.45,.1);
   P.forEach(([m,a,d,beat])=>[[L,0],[R,beat]].forEach(([dest,df],k)=>{
-    const o=AC.createOscillator(),v=AC.createGain();
-    o.frequency.value=(f*m+df)*TUNE;
+    const o=ctx.createOscillator(),v=ctx.createGain();
+    o.frequency.value=(f*m+df)*tune;
     v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g*a*(k?.85:1),t+.006);
     v.gain.exponentialRampToValueAtTime(.0001,t+d);
     o.connect(v);v.connect(dest);o.start(t);o.stop(t+d+.05);
   }));
-  const sub=AC.createOscillator(),sv=AC.createGain(),C=bowlOut(0,0);   // 低八度的缽身共鳴，慢慢浮起再淡出
-  sub.frequency.value=f/2*TUNE;
+  const sub=ctx.createOscillator(),sv=ctx.createGain(),C=outF(0,0);   // 低八度的缽身共鳴，慢慢浮起再淡出
+  sub.frequency.value=f/2*tune;
   sv.gain.setValueAtTime(0,t);sv.gain.linearRampToValueAtTime(g*.45,t+.25);sv.gain.exponentialRampToValueAtTime(.0001,t+10);
   sub.connect(sv);sv.connect(C);sub.start(t);sub.stop(t+10.1);
-  const src=AC.createBufferSource(),lp=AC.createBiquadFilter(),v=AC.createGain();   // 木槌敲擊的「咚」
-  src.buffer=noise;lp.type='lowpass';lp.frequency.value=700;
+  const src=ctx.createBufferSource(),lp=ctx.createBiquadFilter(),v=ctx.createGain();   // 木槌敲擊的「咚」
+  src.buffer=nb;lp.type='lowpass';lp.frequency.value=700;
   v.gain.setValueAtTime(g*1.6,t);v.gain.exponentialRampToValueAtTime(.0001,t+.06);
   src.connect(lp);lp.connect(v);v.connect(C);src.start(t,Math.random());src.stop(t+.08);
 }
+const BOWL_P=[[1,14],[2.83,9],[5.42,5],[8.77,2.2]];
+function ringBowl(f,when=0){BOWL_P.forEach(([m,d])=>ringing.push({f:f*m,until:AC.currentTime+when+d*.8}))}   // 記下正在響的頌缽泛音，水滴會避開它們
+const bowlCache=new Map();let bowlSR=0,bowlJob=0,bowlTimer=0;
+const bowlKey=(f,g)=>(f*TUNE).toFixed(2)+'|'+g;
+const START_R=[1,2**(2/12),2**(4/12),2**(7/12)],FAN_R=[1,2**(4/12),2**(7/12),2];
+function playBuf(buf,when=0){const s2=AC.createBufferSource();s2.buffer=buf;s2.connect(master);s2.start(AC.currentTime+when)}
+function strikeBowl(f,g=.24,when=0){                  // 敲缽：有預先算好的就直接播，否則即時計算
+  ringBowl(f,when);
+  const buf=bowlCache.get(bowlKey(f,g));
+  if(buf&&buf.sampleRate===AC.sampleRate)return playBuf(buf,when);
+  bowlVoices(AC,f,g,AC.currentTime+when,(pan,y)=>bowlOut(pan,y),noise,TUNE);
+}
+function bowlChord(){                                  // 大當たり的四缽和弦
+  FAN_R.forEach((r,i)=>ringBowl(BOWL*r,i*.06));
+  const buf=bowlCache.get('fan|'+bowlKey(BOWL,.15));
+  if(buf&&buf.sampleRate===AC.sampleRate)return playBuf(buf);
+  FAN_R.forEach((r,i)=>bowlVoices(AC,BOWL*r,.15,AC.currentTime+i*.06,(pan,y)=>bowlOut(pan,y),noise,TUNE));
+}
+async function renderBowls(){                          // 在背景依序算好：4 個始動口的音＋大當たり和弦
+  const job=++bowlJob;bowlCache.clear();
+  let sr=AC?AC.sampleRate:bowlSR;
+  if(!sr){try{const tmp=new (window.AudioContext||window.webkitAudioContext)();sr=tmp.sampleRate;tmp.close&&tmp.close()}catch(e){return}}
+  bowlSR=sr;const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!OAC)return;
+  const items=START_R.map(r=>({key:bowlKey(BOWL*r,.24),v:[[BOWL*r,.24,0]]})).concat([{key:'fan|'+bowlKey(BOWL,.15),v:FAN_R.map((r,i)=>[BOWL*r,.15,i*.06])}]);
+  const tune=TUNE;
+  for(const it of items){
+    if(job!==bowlJob)return;
+    try{
+      const len=Math.ceil(sr*13),ctx=new OAC(2,len,sr);
+      const imp=(sec,decay)=>{const n=Math.floor(sr*sec),b=ctx.createBuffer(2,n,sr);for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let k=0;k<n;k++)d[k]=(Math.random()*2-1)*Math.pow(1-k/n,decay)}return b};
+      const vg=ctx.createGain(),cv=ctx.createConvolver();vg.gain.value=.35;cv.buffer=imp(2.4,3.2);vg.connect(cv);cv.connect(ctx.destination);
+      const hg=ctx.createGain(),cb=ctx.createConvolver();hg.gain.value=.5;cb.buffer=imp(6,2.4);hg.connect(cb);cb.connect(ctx.destination);
+      const nb=ctx.createBuffer(1,sr*2,sr),nd=nb.getChannelData(0);for(let k=0;k<nd.length;k++)nd[k]=Math.random()*2-1;
+      const outF=(pan,y)=>{const q=ctx.createPanner();q.panningModel='HRTF';q.distanceModel='inverse';q.refDistance=.5;q.rolloffFactor=1;
+        if(q.positionX){q.positionX.value=pan*1.2;q.positionY.value=y;q.positionZ.value=-.4}else q.setPosition(pan*1.2,y,-.4);
+        q.connect(ctx.destination);q.connect(vg);q.connect(hg);return q};
+      it.v.forEach(([f,g,w])=>bowlVoices(ctx,f,g,w,outF,nb,tune));
+      const buf=await ctx.startRendering();
+      for(let c=0;c<2;c++){const d=buf.getChannelData(c),fl=Math.floor(sr*.5);for(let k=0;k<fl;k++)d[d.length-fl+k]*=1-k/fl}   // 結尾 0.5 秒淡出
+      if(job!==bowlJob||tune!==TUNE)return;
+      bowlCache.set(it.key,buf);
+    }catch(e){return}
+  }
+}
+function scheduleBowls(){clearTimeout(bowlTimer);bowlTimer=setTimeout(renderBowls,600)}   // 調整音高時，放手約半秒後重新算
 function rubBowl(dur){                                // 摩擦缽：木棒沿缽緣繞圈，嗡鳴持續變強，直到揭曉
   const f0=BOWL*2**(-5/12);[.5,1,2.83,5.42].forEach(m=>ringing.push({f:f0*m,until:AC.currentTime+dur+1.5}));
   const t=AC.currentTime,f=f0,L=bowlOut(-.4,0),R=bowlOut(.4,0),beat=1.8,oscs=[];   // 主音下方的屬音（預設 G3）：揭曉時解決到主和弦
@@ -665,8 +720,8 @@ function bell(f,g,dur=.7,pan=0,when=0,y=0){               // 水晶鐘：玻璃�
   tone(f*1.0035,dur*1.1,g*.35,'sine',when,0,0,o);    // 微微走音的第二個基音 → 水晶的閃爍顫動
 }
 const SFX={
-  ping(p,sp,x){                                       // 珠子撞釘
-    if(timbre.value==='water')return waterDrop(p,sp,x);
+  ping(p,sp,x,b){                                     // 珠子撞釘
+    if(timbre.value==='water')return waterDrop(p,sp,x,b);
     if(hitBudget<=0||voices>34)return;hitBudget--;voices++;setTimeout(()=>voices--,500);
     const g=Math.min(.11,.028+sp*.033),pan=(x/W)*1.8-.9,dur=.35+Math.min(sp,4)*.08;
     bell(noteHz(p.n),g,dur,pan,0,.9-p.y/H*1.8);click(g*.6,pan);   // 釘子越高，聲音越在頭頂
@@ -699,13 +754,13 @@ const SFX={
   beat(k){tone(80+k*5,.22,.13,'sine',0,.55)},         // リーチ心跳，越來越急、越來越高
   fanfare(){                                          // 大當たり：三個頌缽收成 C 大三和弦，再灑一串水晶鐘
     if(!live())return;
-    duck();[1,2**(4/12),2**(7/12),2].forEach((r,i)=>strikeBowl(BOWL*r,.15,i*.06));   // 四個缽一起：以主音為根的大三和弦
+    duck();bowlChord();   // 四個缽一起：以主音為根的大三和弦
     [0,4,7,12,16,19,24].forEach((n,i)=>bell(1046.5*Math.pow(2,n/12),.03,1.2,Math.sin(i)*.7,.3+i*.08));
   },
   kaku(){for(let i=0;i<15;i++)bell(noteHz(i),.05,.8,(i%2?.6:-.6),i*.05)}
 };
 vol.addEventListener('input',()=>{if(master)master.gain.value=vol.value/100});
-document.getElementById('t432').addEventListener('change',e=>{TUNE=e.target.checked?432/440:1});   // 整台一起降約 1/3 個半音，彼此仍然和諧
+document.getElementById('t432').addEventListener('change',e=>{TUNE=e.target.checked?432/440:1;scheduleBowls()});   // 整台一起降約 1/3 個半音，彼此仍然和諧
 addEventListener('pointerdown',audio);addEventListener('keydown',audio);
 
 // ===== 發射 =====
@@ -731,7 +786,7 @@ function step(b,dt){
       b.x=p.x+nx*m;b.y=p.y+ny*m;                 // 推出釘子外
       const vn=b.vx*nx+b.vy*ny;                  // 朝釘子方向的速度分量
       if(vn<0){
-        if(-vn>.45){SFX.ping(p,-vn,b.x);addScore(1+Math.round(-vn*2),p.x,p.y-6,0)}   // 撞得夠用力才發聲；每次撞釘都有小分數
+        if(-vn>.45){SFX.ping(p,-vn,b.x,b);addScore(1+Math.round(-vn*2),p.x,p.y-6,0)}   // 撞得夠用力才發聲；每次撞釘都有小分數
         b.vx-=1.45*vn*nx;b.vy-=1.45*vn*ny;       // 反彈，1.45 = 1 + 彈性係數 0.45
         b.vx*=.97;b.vy*=.97;
         if(Math.abs(b.vx)<.15)b.vx+=(Math.random()-.5)*.6;  // 避免珠子停在釘子正上方
@@ -824,7 +879,7 @@ function update(){
       const k=pocketHit(b);
       if(k){onPocket(k);gone=true}
     }
-    if(gone||b.y>H+10)balls.splice(i,1);
+    if(gone||b.y>H+10){balls.splice(i,1);if(b===focal)focal=null}
   }
   for(let i=ripples.length-1;i>=0;i--)if(++ripples[i].t>240)ripples.splice(i,1);
   if(S.jp)updateJP();
@@ -1153,7 +1208,7 @@ function setBowl(){
     for(let m=Math.floor(s)-2;m<=Math.ceil(s)+2;m++)if([0,2,4,7,9].includes(((m%12)+12)%12)&&(best===null||Math.abs(m-s)<Math.abs(best-s)))best=m;
     f=440*Math.pow(2,(best-69)/12);
   }
-  BOWL=f;
+  BOWL=f;scheduleBowls();
   const m=Math.round(12*Math.log2(f/440)+69),cents=Math.round((12*Math.log2(f/440)+69-m)*100);
   $('bfv').textContent=`${Math.round(f)} Hz（${NAMES[m%12]}${Math.floor(m/12)-1}${cents?(cents>0?' +':' ')+cents+'¢':''}）`;
   try{localStorage.setItem('pachinko-bowl',JSON.stringify({v:bf.value,snap:snap.checked}))}catch(e){}
