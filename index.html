@@ -153,10 +153,11 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <div class="row"><label for="sceneSel">窗外景色</label><select id="sceneSel"><option value="cosmos">深邃宇宙</option><option value="nebula">星雲</option><option value="mars">火星</option><option value="blackhole">黑洞</option><option value="galaxy">螺旋星系</option><option value="night">夜景光點</option><option value="photo" disabled>我的照片（請先載入）</option></select><label class="file" for="photoFile">載入照片</label><input type="file" id="photoFile" accept="image/*" class="hidefile"><label class="chk"><input type="checkbox" id="animBg">動態背景（較耗電）</label></div>
   <div class="row"><label for="bgSel">背景音</label><select id="bgSel"><option value="off">關閉</option><option value="ocean">海浪</option><option value="rain">雨</option><option value="white">白噪音</option><option value="pink">粉紅噪音</option><option value="brown" selected>棕噪音</option><option value="file" disabled>自訂音檔</option></select><input type="range" id="bgVol" min="0" max="100" value="50" aria-label="背景音音量"></div>
   <div class="row"><label for="bf">頌缽音高</label><input type="range" id="bf" min="0" max="1000" value="460"><span id="bfv" class="bfv">262 Hz（C4）</span><label class="chk"><input type="checkbox" id="snap" checked>對齊音階</label><button id="ding" type="button">試聽</button></div>
+  <div class="row"><label for="jpTone">大獎音色</label><select id="jpTone"><option value="handpan" selected>手碟</option><option value="kalimba">卡林巴</option><option value="bell">原本鈴聲</option></select><button id="jpTry" type="button">試聽</button></div>
   <div class="row"><label for="width">水滴寬度</label><input type="range" id="width" min="0" max="100" value="60"></div>
   <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
   <div class="stats" id="stats"></div>
-  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-S</p>
+  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-T</p>
   <div class="sheetfoot"><div class="more" id="more">往下還有設定<i></i></div><button class="go" type="button" data-close>繼續</button></div>
 </section>
 
@@ -536,6 +537,30 @@ function click(g,pan,when=0){                         // 極短的高頻觸碰�
   v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.0001,t+.012);
   src.connect(hp);hp.connect(v);v.connect(out(pan));src.start(t);src.stop(t+.03);
 }
+// ── 大入賞口音色：和頌缽同調的五聲音階，從頌缽主音起往上走兩個八度 ──
+function jpNote(i){let b=BOWL;while(b>330)b/=2;while(b<165)b*=2;i=Math.max(0,Math.min(9,i));return b*2**((SCALE[i%5]+12*Math.floor(i/5))/12)}
+function handpan(f,pan=0,when=0){                    // 手碟：泛音排得很整齊（基音、八度、八度上的五度），起音柔軟、尾音溫暖
+  if(!live())return;
+  const t=AC.currentTime+when,o=out(pan,0,-.5);
+  [[1,.16,3.2],[1.0016,.07,2.8],[2,.07,1.9],[3,.035,1.1],[4.02,.012,.5]].forEach(([m,a,d])=>{
+    const x=AC.createOscillator(),v=AC.createGain();x.type='sine';x.frequency.value=f*m*TUNE;
+    v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(a,t+.012);v.gain.exponentialRampToValueAtTime(.0001,t+d);
+    x.connect(v);v.connect(o);x.start(t);x.stop(t+d+.05);
+  });
+  const src=AC.createBufferSource(),lp=AC.createBiquadFilter(),v=AC.createGain();   // 指腹拍擊鋼面的「噗」
+  src.buffer=noise;lp.type='lowpass';lp.frequency.value=900;v.gain.setValueAtTime(.05,t);v.gain.exponentialRampToValueAtTime(.0001,t+.05);
+  src.connect(lp);lp.connect(v);v.connect(o);src.start(t);src.stop(t+.08);
+}
+function kalimba(f,pan=0,when=0){                    // 卡林巴：清亮的撥奏，基音加一個很快消失的高泛音
+  if(!live())return;
+  const t=AC.currentTime+when,o=out(pan,.2,-.5);f*=2;
+  [[1,.13,1.5],[3.01,.025,.35],[5.4,.03,.12]].forEach(([m,a,d])=>{
+    const x=AC.createOscillator(),v=AC.createGain();x.type='sine';x.frequency.value=f*m*TUNE;
+    v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(a,t+.004);v.gain.exponentialRampToValueAtTime(.0001,t+d);
+    x.connect(v);v.connect(o);x.start(t);x.stop(t+d+.05);
+  });
+  click(.03,pan,when);
+}
 function bell(f,g,dur=.7,pan=0,when=0,y=0){               // 水晶鐘：玻璃的泛音不是整數倍（1, 2.32, 4.25, 6.63）
   if(!live())return;
   const o=out(pan,y),j=()=>1+(Math.random()-.5)*.004;
@@ -566,7 +591,12 @@ const SFX={
     }
     return rubBowl(dur);
   },
-  coin(){bell(2637,.06,.5,.3);bell(3136,.05,.6,-.3,.04);click(.05,0)},
+  coin(n=1){                                          // 大入賞口：依設定用手碟／卡林巴／原本鈴聲；同一回合每進一顆往上走一階
+    const kind=$('jpTone').value;
+    if(kind==='bell'){bell(2637,.06,.5,.3);bell(3136,.05,.6,-.3,.04);click(.05,0);return}
+    const f=jpNote(n-1),pan=((n-1)%5-2)*.18;
+    (kind==='kalimba'?kalimba:handpan)(f,pan);
+  },
   tick(){click(.025,0)},
   stop(){bell(784,.05,.4,0)},
   beat(k){tone(80+k*5,.22,.13,'sine',0,.55)},         // リーチ心跳，越來越急、越來越高
@@ -625,7 +655,7 @@ function onPocket(k){
   S.balls+=k.pay;
   if(k.id==='start'){SFX.start();addScore(1000000,k.x,k.y-10,2);if(S.queue.length<4)S.queue.push(lottery())}
   if(k.id==='side'){SFX.side();addScore(300,k.x,k.y-8,1)}
-  if(k.id==='attacker'){S.jp.count++;SFX.coin();addScore(10000000,k.x,k.y,2)}
+  if(k.id==='attacker'){S.jp.count++;SFX.coin(S.jp.count);addScore(10000000,k.x,k.y,2)}
 }
 
 // ===== 抽選 =====
@@ -1032,6 +1062,9 @@ function setBowl(){
 try{const v=JSON.parse(localStorage.getItem('pachinko-bowl'));if(v){bf.value=v.v;snap.checked=v.snap}}catch(e){}
 setBowl();
 bf.addEventListener('input',setBowl);snap.addEventListener('change',setBowl);
+$('jpTry').addEventListener('click',()=>{audio();if(!live())return;const k=$('jpTone').value;
+  for(let i=0;i<10;i++){const f=jpNote(i),pan=(i%5-2)*.18,w=i*.45;
+    if(k==='bell')setTimeout(()=>SFX.coin(),w*1000);else (k==='kalimba'?kalimba:handpan)(f,pan,w)}});
 $('ding').addEventListener('click',()=>{audio();if(live()){strikeBowl(BOWL);ripples.push({t:0,beat:2.1})}});
 $('wfile').addEventListener('change',async e=>{
   audio();if(!AC)return;
