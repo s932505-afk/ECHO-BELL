@@ -155,10 +155,10 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <div class="row"><label for="bf">頌缽音高</label><input type="range" id="bf" min="0" max="1000" value="460"><span id="bfv" class="bfv">262 Hz（C4）</span><label class="chk"><input type="checkbox" id="snap" checked>對齊音階</label><button id="ding" type="button">試聽</button></div>
   <div class="row"><label for="jpTone">大獎音色</label><select id="jpTone"><option value="handpan" selected>手碟</option><option value="kalimba">卡林巴</option><option value="bell">原本鈴聲</option></select><button id="jpTry" type="button">試聽</button></div>
   <div class="row"><label for="dropTone">撞釘音色</label><select id="dropTone"><option value="water" selected>水琴窟水滴</option><option value="furin">日本風鈴</option><option value="koshi">Koshi 風鈴</option></select><button id="dropTry" type="button">試聽</button></div>
-  <div class="row"><label for="width">音場寬度</label><input type="range" id="width" min="0" max="100" value="60"></div>
+  <div class="row"><label for="width">音場寬度</label><input type="range" id="width" min="0" max="100" value="80"></div>
   <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
   <div class="stats" id="stats"></div>
-  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-V</p>
+  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-W</p>
   <div class="sheetfoot"><div class="more" id="more">往下還有設定<i></i></div><button class="go" type="button" data-close>繼續</button></div>
 </section>
 
@@ -296,10 +296,10 @@ const chimeHold=d=>{chimes++;setTimeout(()=>chimes--,d*1000)};
 // ② 左右耳聽到的不完全一樣：每個泛音拆成一對微差頻率分放左右，再加一個 15 毫秒的反射到另一側（哈斯效應）
 //    → 聲音有寬度、會在頭裡緩緩浮動，而不是從一個點出來
 // ③ 清澈＝不糊：低泛音的餘韻縮短、最高泛音很快消失，殘響只送一部分，直達聲保持清楚
-function chimeBus(pan,y,lpf){
-  const mk=pp=>{const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=lpf;
-    f.connect(out(Math.max(-1,Math.min(1,pp)),y,-1,false,amb));const w=AC.createGain();w.gain.value=.32;f.connect(w);w.connect(verb);return f};
-  const L=mk(pan-.38),R=mk(pan+.38),d=AC.createDelay(.05),dg=AC.createGain();
+function chimeBus(sp,lpf){
+  const mk=pp=>{const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=lpf*(1-.3*sp.far);   // 越遠高頻越暗（空氣吸收）
+    f.connect(outAz({...sp,p:pp},amb,.45));return f};
+  const L=mk(sp.p-.38),R=mk(sp.p+.38),d=AC.createDelay(.05),dg=AC.createGain();
   d.delayTime.value=.015;dg.gain.value=.3;L.connect(d);d.connect(dg);dg.connect(R);   // 早期反射：左邊的聲音 15 毫秒後在右邊輕輕再出現一次
   return [L,R];
 }
@@ -312,9 +312,9 @@ function chimePartial(bus,f,a,d,t,beat){              // 一個泛音：一對�
     o.connect(v);v.connect(dst);o.start(t);o.stop(t+d+.05);
   });
 }
-function furinVoice(f,g,t,pan,y){                     // 日本風鈴（南部鐵器風）：清澈、餘韻長；舌片有時會連碰兩下「ちりん」
+function furinVoice(f,g,t,sp){                     // 日本風鈴（南部鐵器風）：清澈、餘韻長；舌片有時會連碰兩下「ちりん」
   if(f<800)f*=2;chimeHold(2.2);
-  const bus=chimeBus(pan,y,4200);
+  const bus=chimeBus(sp,4200);
   const one=(t0,a)=>{
     chimePartial(bus,f,g*8*a,2.4,t0,1.3);
     chimePartial(bus,f*2.92,g*2.2*a,.9,t0,2.1);
@@ -322,14 +322,14 @@ function furinVoice(f,g,t,pan,y){                     // 日本風鈴（南部�
   };
   one(t,1);if(Math.random()<.35)one(t+.07+Math.random()*.08,.45);
 }
-function koshiVoice(i,g,t,pan,y){                     // Koshi 風鈴：竹筒內 8 根調音金屬棒，中央擊子一晃常連碰 1～3 根
+function koshiVoice(i,g,t,sp){                     // Koshi 風鈴：竹筒內 8 根調音金屬棒，中央擊子一晃常連碰 1～3 根
   const notes=dropNotes();if(!notes.length)return;chimeHold(2.6);
   const n=1+(Math.random()<.45)+(Math.random()<.2);let k=Math.round(i/9*(notes.length-1));
   for(let h=0;h<n;h++){
     const t0=t+h*(.06+Math.random()*.12),f=notes[Math.max(0,Math.min(notes.length-1,k))]*(1+(Math.random()-.5)*.003),a=h?.6:1;
     k+=Math.random()<.5?1:-1;
     if(clashes(f))continue;
-    const bus=chimeBus(pan+(h?(Math.random()-.5)*.5:0),y,3600);   // 連碰的每根棒子位置略有不同
+    const bus=chimeBus(h?{...sp,p:sp.p+(Math.random()-.5)*.5}:sp,3600);   // 連碰的每根棒子位置略有不同
     chimePartial(bus,f,g*6.5*a,2.8,t0,1.1);            // 自由兩端金屬棒的泛音比例 1 : 2.756 : 5.404
     chimePartial(bus,f*2.756,g*1.2*a,.8,t0,1.8);
     chimePartial(bus,f*5.404,g*.4*a,.22,t0,2.6);
@@ -357,10 +357,10 @@ function waterDrop(p,sp,x){
   const tilt=Math.min(1.05,Math.max(.7,Math.pow(700/f0,.35)));
   // 再降約 3 dB，讓水滴「浮在」棕噪音上：背景雜訊會部分遮蔽目標聲音，使它聽起來更柔、更融入（部分遮蔽效應）
   const w=WIDTH.value/100,g=Math.min(.075,.035+sp*.012)*accent*.8*tilt*.7;
-  if(chime){const pn=((x/W)*1.8-.9)*w,yy=(.9-p.y/H*1.8)*w;return dt==='furin'?furinVoice(f,g,t,pn,yy):koshiVoice(i,g,t,pn,yy)}
-  const pan=((x/W)*1.8-.9)*w,dest=AC.createBiquadFilter();  // 寬度可調；距離放遠一點，聲音更柔
-  dest.type='lowpass';dest.frequency.value=2400;dest.connect(out(pan,(.9-p.y/H*1.8)*w,-1,true,amb));
-  const wet=AC.createGain();wet.gain.value=.5;dest.connect(wet);wet.connect(verb);   // 多送一點到殘響：聲音更遠、更空靈，不那麼直接   // 削掉刺耳高頻
+  const pos=spot(x,p.y,w);                             // 以「坐在 START 口」的位置計算左右與遠近
+  if(chime){return dt==='furin'?furinVoice(f,g,t,pos):koshiVoice(i,g,t,pos)}
+  const dest=AC.createBiquadFilter();
+  dest.type='lowpass';dest.frequency.value=2600-900*pos.far;dest.connect(outAz(pos,amb,1.5));   // 越遠越暗、殘響越多   // 多送一點到殘響：聲音更遠、更空靈，不那麼直接   // 削掉刺耳高頻
   const o=AC.createOscillator(),v=AC.createGain();
   o.frequency.setValueAtTime(f*.62,t);o.frequency.exponentialRampToValueAtTime(f,t+.03);   // 氣泡上浮：音高快速上滑
   v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g*.45,t+.008);v.gain.exponentialRampToValueAtTime(.0001,t+.09);   // 起音的「噗」再放輕，以甕內餘韻為主
@@ -484,6 +484,30 @@ function audio(){
 }
 // 3D 雙耳定位（HRTF）：模擬聲音經過頭和耳廓的變化，戴耳機能分出左右、上下、前後
 // 座標：x 左負右正、y 上正下負、z 前負後正；聽者在原點
+// ── 聽者就坐在 START 口：珠子在你上方的盤面左右落下 ──
+// 通用 HRTF 的「左右」很準（兩耳時間差＋音量差，Rayleigh 雙重理論），「上下、前後」因人而異不可靠
+// → 用三種可靠的線索建立空間：①左右方位角 ②遠近（音量、殘響比例、高頻被空氣吸收）③音高暗示高低（高音＝上方）
+// 最下面幾排離耳朵很近：加上「近場效應」——聲源在一公尺內時，近側耳更大聲、遠側耳更小、低頻變厚，就是 ASMR「貼耳」的感覺
+let pinTop=null,pinBot=null;
+function spot(x,y,w){                                 // 釘子位置 → {p 左右, far 遠近 0～1, near 貼耳程度 0～1}
+  if(pinTop===null){pinTop=Math.min(...pins.map(q=>q.y));pinBot=Math.max(...pins.map(q=>q.y))}
+  const px=(x/W)*2-1,far=Math.max(0,Math.min(1,(pinBot-y)/(pinBot-pinTop)));
+  return {p:Math.sign(px)*Math.pow(Math.abs(px),.8)*w,far,near:Math.max(0,(.22-far)/.22)};
+}
+function outAz(sp,bus=master,wet=1){                  // 依方位角＋距離擺放；回傳入口節點
+  const a=Math.max(-1,Math.min(1,sp.p))*1.4,r=.8+.8*sp.far,P=panner();
+  place(P,Math.sin(a)*r,.1+.3*sp.far,-Math.cos(a)*r,AC.currentTime);   // 越遠也越高一點（在你上方的盤面）
+  let tail=P;
+  if(sp.near>0){                                       // 近場：近側耳 +2 dB、遠側耳最多 -5 dB、低頻加厚
+    const n=sp.near,side=Math.min(1,Math.abs(sp.p)/.15),sl=AC.createChannelSplitter(2),mg=AC.createChannelMerger(2),gl=AC.createGain(),gr=AC.createGain(),sh=AC.createBiquadFilter();
+    const ip=1+.25*n,co=1-.45*n*side;gl.gain.value=sp.p<0?ip:co;gr.gain.value=sp.p<0?co:ip;
+    P.connect(sl);sl.connect(gl,0);sl.connect(gr,1);gl.connect(mg,0,0);gr.connect(mg,0,1);
+    sh.type='lowshelf';sh.frequency.value=220;sh.gain.value=5*n;mg.connect(sh);tail=sh;
+  }
+  tail.connect(bus);
+  if(wet){const g=AC.createGain();g.gain.value=wet*(.5+.9*sp.far);P.connect(g);g.connect(verb)}   // 遠處殘響多、近處乾淨
+  return P;
+}
 function panner(){
   const p=AC.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';p.refDistance=.5;p.rolloffFactor=1;return p;
 }
