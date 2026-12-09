@@ -154,7 +154,7 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <div class="row"><label for="width">水滴寬度</label><input type="range" id="width" min="0" max="100" value="60"></div>
   <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
   <div class="stats" id="stats"></div>
-  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-O</p>
+  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-P</p>
   <div class="sheetfoot"><div class="more" id="more">往下還有設定<i></i></div><button class="go" type="button" data-close>繼續</button></div>
 </section>
 
@@ -171,6 +171,9 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
 .overlay .mark i:last-child{transform:scaleX(-1)}
 .overlay .mark b{width:5px;height:5px;border-radius:50%;background:rgba(240,232,255,.8);box-shadow:0 0 8px rgba(200,182,255,.9)}
 .overlay p{margin:0 0 8px;color:var(--mute)}
+.overlay p.intro{margin:0 0 14px;font-size:clamp(13.5px,3.9vw,15px);line-height:1.9;letter-spacing:.02em}
+.overlay p.intro span{display:block}
+.overlay p.intro .hp{margin-top:6px;font-size:.88em;opacity:.7;letter-spacing:.08em}
 .tilt{display:flex;justify-content:center;gap:18px;margin:16px 0 4px;font:500 14px Outfit,"Noto Sans TC",sans-serif}
 .tilt span{display:flex;flex-direction:column;align-items:center;gap:6px}
 .tilt i{width:28px;height:48px;border:2px solid rgba(255,255,255,.7);border-radius:7px}
@@ -181,7 +184,7 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <div class="card gl">
     <h1>Echo Bell</h1>
     <div class="mark" aria-hidden="true"><i></i><b></b><i></i></div>
-    <p>珠子會自動發射。往右轉力道變大、往左轉變小。點下方「得分」鈕可暫停並<span style="white-space:nowrap">設定情境</span>。建議配戴耳機。</p>
+    <p class="intro"><span>珠子會自動發射。</span><span>往右轉力道變大、往左轉變小。</span><span>下方「得分」鈕可暫停並設定情境。</span><span class="hp">建議配戴耳機。</span></p>
     <div class="tilt" aria-hidden="true"><span><i></i>力道小</span><span><i></i>力道大</span></div>
     <button id="startBtn" class="go" type="button">開始</button>
     <p id="tiltNote"></p>
