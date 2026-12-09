@@ -13,7 +13,6 @@
 <meta name="claude:search" content="Echo Bell：柏青哥風格的手機彈珠遊戲。全螢幕霧面玻璃機台，窗外是深邃宇宙或夜景光點。珠子自動持續發射，左右傾斜手機調整力道；底部有可點擊的持玉按鈕（增加 250／500／1000 顆，可當計時器）與不斷跳動的分數，點分數即暫停並開啟設定。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=Dela+Gothic+One&family=Outfit:wght@300;500;700&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500&text=%E5%85%A5%E8%B3%9E%E5%A4%A7%E5%BD%93%E3%81%9F%E3%82%8A&display=swap" rel="stylesheet">
 <style>
 /* VOICE: 安靜、沉浸的掌上玩具
    IDEA: 手裡拿著一片霧面玻璃，玻璃後面是宇宙；所有控制都收進三個按鈕
@@ -78,19 +77,13 @@ body{margin:0;overflow:hidden;background:#05040d;color:#fff;font:15px/1.45 "Noto
 .dock button,.dock .pill{font:inherit;color:#fff;border-radius:18px;min-height:52px;padding:6px 10px;text-align:center;cursor:pointer}
 .dock small{display:block;font-size:11px;letter-spacing:.04em;color:var(--mute)}
 .dock b{display:block;font:500 20px/1.15 Outfit,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
-#scoreBtn{position:relative;overflow:hidden}
-#scoreBtn small{position:absolute;top:7px;left:0;right:0;z-index:1}
-.echo{position:absolute;inset:0;pointer-events:none}
-.rip{--o:.3;position:absolute;left:50%;top:62%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:1px solid rgba(214,202,255,.85);opacity:0;animation:rip 1.2s cubic-bezier(.2,.6,.3,1);will-change:transform,opacity}
-.rip.r1{--o:.5;animation-duration:1.4s}
-.rip.r2{--o:.95;border:1.5px solid rgba(255,222,150,.9);box-shadow:0 0 14px rgba(255,208,118,.55),inset 0 0 10px rgba(255,208,118,.35);animation-duration:1.7s}
-.rip.r3{--o:1;border:2px solid rgba(255,228,165,.95);box-shadow:0 0 26px rgba(255,208,118,.75),inset 0 0 16px rgba(255,208,118,.45);animation:rip3 2.6s cubic-bezier(.2,.6,.3,1)}
-@keyframes rip{0%{transform:scale(.15);opacity:var(--o)}100%{transform:scale(2);opacity:0}}
-@keyframes rip3{0%{transform:scale(.15);opacity:1}100%{transform:scale(3.6);opacity:0}}
-#echoTxt{position:absolute;left:0;right:0;top:62%;margin-top:-.62em;font:500 19px/1.2 "Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;letter-spacing:.2em;text-indent:.2em;white-space:nowrap;color:#f6e3ad;text-shadow:0 0 12px rgba(255,212,120,.85);opacity:0;transition:opacity .9s ease;pointer-events:none}
-#echoTxt.w3{font-size:clamp(17px,5.4vw,22px);color:#ffe7a6;text-shadow:0 0 18px rgba(255,214,120,.95),0 0 4px rgba(255,240,200,.6)}
-#echoTxt.in{opacity:1;transition:opacity .25s ease;animation:rise .7s cubic-bezier(.2,.7,.3,1)}
-@keyframes rise{0%{transform:translateY(5px) scale(1.12);letter-spacing:.32em}100%{transform:none;letter-spacing:.2em}}
+#gain{font-weight:500;font-size:22px;transition:opacity .4s,color .3s;will-change:transform}   /* 放大動畫獨立一層，不牽動霧面玻璃重算 */
+#gain.idle{opacity:.35}
+#gain.g1{color:#d9ccff;font-size:23px}
+#gain.g2{color:#efe8ff;font-size:24px;text-shadow:0 0 14px rgba(200,182,255,.9)}
+#gain.g3{color:#ffe7a6;font-size:24px;text-shadow:0 0 18px rgba(255,214,120,.95)}
+#gain.flash{animation:gflash .45s ease-out}
+@keyframes gflash{0%{transform:scale(1.35)}100%{transform:scale(1)}}
 #scoreBtn.pop{animation:pop .5s ease-out}
 @keyframes pop{30%{transform:scale(1.12);box-shadow:0 0 40px rgba(200,182,255,.7),inset 0 1px 0 rgba(255,255,255,.5)}}
 .dock .pill{cursor:default}
@@ -98,7 +91,7 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
 </style>
 <footer class="dock">
   <button id="ballsBtn" class="gl" type="button" aria-label="持玉，點擊增加"><small>持玉 ＋</small><b id="balls">250</b></button>
-  <button id="scoreBtn" class="gl" type="button" aria-label="得分，點擊暫停與設定"><small>得分 ‖</small><span id="echo" class="echo" aria-hidden="true"></span><b id="echoTxt"></b></button>
+  <button id="scoreBtn" class="gl" type="button" aria-label="得分，點擊暫停與設定"><small>得分 ‖</small><b id="gain" class="g0 idle">+0</b></button>
   <div class="pill gl"><small>剩餘時間</small><b id="timeLeft">—</b></div>
 </footer>
 </main>
@@ -161,7 +154,7 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <div class="row"><label for="width">水滴寬度</label><input type="range" id="width" min="0" max="100" value="60"></div>
   <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
   <div class="stats" id="stats"></div>
-  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-Q</p>
+  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-R</p>
   <div class="sheetfoot"><div class="more" id="more">往下還有設定<i></i></div><button class="go" type="button" data-close>繼續</button></div>
 </section>
 
@@ -628,9 +621,9 @@ function pocketHit(b){
 }
 function onPocket(k){
   S.balls+=k.pay;
-  if(k.id==='start'){SFX.start();echo(2,'入賞');addScore(1000000,k.x,k.y-10,2);if(S.queue.length<4)S.queue.push(lottery())}
-  if(k.id==='side'){SFX.side();echo(1);addScore(300,k.x,k.y-8,1)}
-  if(k.id==='attacker'){S.jp.count++;SFX.coin();echo(2,'入賞');addScore(10000000,k.x,k.y,2)}
+  if(k.id==='start'){SFX.start();addScore(1000000,k.x,k.y-10,2);if(S.queue.length<4)S.queue.push(lottery())}
+  if(k.id==='side'){SFX.side();addScore(300,k.x,k.y-8,1)}
+  if(k.id==='attacker'){S.jp.count++;SFX.coin();addScore(10000000,k.x,k.y,2)}
 }
 
 // ===== 抽選 =====
@@ -666,7 +659,7 @@ function updateSpin(){
     msg.textContent=sp.win?'大當たり！':'';
     if(S.rub){S.rub.end(sp.win);S.rub=null}
     lcd.style.setProperty('--glow',sp.win?1:0);
-    if(sp.win){SFX.fanfare();echo(3,'大当たり');ripples.push({t:0,beat:2.1});addScore(100000000,180,300,3)}
+    if(sp.win){SFX.fanfare();ripples.push({t:0,beat:2.1});addScore(100000000,180,300,3)}
   }
   if(sp.t===sp.stops[2]+30)lcd.style.setProperty('--glow',0);
   if(sp.t>=sp.stops[2]+30){
@@ -702,7 +695,6 @@ function update(){
       const k=pocketHit(b);
       if(k){onPocket(k);gone=true}
     }
-    if(!gone&&b.y>H+10)echo(0);
     if(gone||b.y>H+10)balls.splice(i,1);
   }
   for(let i=ripples.length-1;i>=0;i--)if(++ripples[i].t>240)ripples.splice(i,1);
@@ -1071,11 +1063,13 @@ try{SC.best=+localStorage.getItem('pachinko-best')||0}catch(e){}
 function addScore(n,x,y,big){                          // big：0 撞釘、1 中獎項、2 進洞、3 大當たり
   if(S.kakuhen)n*=2;
   SC.score+=n;
+  feedGain(n,big);
   if(SC.score>SC.best){SC.best=SC.score;try{localStorage.setItem('pachinko-best',SC.best)}catch(e){}}
 }
 function tickScore(){                                  // 總分像計數器一樣往上滾
   const d=SC.score-SC.shown;
   if(d>0){SC.shown+=Math.max(1,Math.ceil(d*.08));if(SC.shown>SC.score)SC.shown=SC.score;setOdo(SC.shown)}
+  if(!S.paused&&performance.now()-gLast>1300)$('gain').classList.add('idle');
 }
 let odoLen=-1;
 let odoStr='',lcdW=360;
@@ -1098,23 +1092,24 @@ function setOdo(v){                                    // 里程表式數字：�
     }
   }
 }
-// ── 下方中間「回聲區」：沒進＝淡淡的光紋；進洞＝金色光暈＋「入賞」；大當たり＝金色大字 ──
-// 眼睛盯著 START 口時，眼角讀不到數字，但對光與動態很敏感，所以這裡只用光和簡短的字回應
-const echoEl=$('echo'),echoTxt=$('echoTxt');let eUntil=0,eLvl=0,eLast=0,eHide=0;
-function echo(lvl,word){
-  const now=performance.now();
-  if(lvl===0){if(now-eLast<140)return;eLast=now}
-  if(echoEl.childElementCount<6){
-    const r=document.createElement('i');r.className='rip r'+lvl;echoEl.appendChild(r);
-    r.addEventListener('animationend',()=>r.remove(),{once:true});
+// ── 下方中間：最近的得分。撞釘的小分數會在短時間內累加跳動；進洞等大分數停留較久 ──
+let gLast=0,gUntil=0,gSum=0,gLvl=0;
+function feedGain(n,big){
+  const now=performance.now(),el=$('gain');gLast=now;
+  if(big){
+    gSum=now<gUntil?gSum+n:n;gLvl=now<gUntil?Math.max(gLvl,big):big;
+    gUntil=now+(gLvl===3?3200:1700);
+    el.className='g'+gLvl;void el.offsetWidth;el.classList.add('flash');
+  }else{
+    if(now<gUntil)return;                             // 大分數顯示中，小分數不打斷（但總分照算）
+    if(gLvl||now-gSmall>700)gSum=0;
+    gLvl=0;gSum+=n;gSmall=now;el.className='g0';
   }
-  if(!word||(now<eUntil&&eLvl>lvl))return;            // 大当たり顯示中不被「入賞」蓋掉
-  if(!(now<eUntil&&echoTxt.textContent===word)){
-    echoTxt.textContent=word;echoTxt.className='w'+lvl;void echoTxt.offsetWidth;echoTxt.classList.add('in');
-  }
-  eLvl=lvl;eUntil=now+(lvl===3?3400:1400);
-  clearTimeout(eHide);eHide=setTimeout(()=>echoTxt.classList.remove('in'),eUntil-now);
+  if(gSum>=1000000&&gLvl<3){el.classList.remove('g'+gLvl);el.classList.add('g3')}   // 100 萬以上一律金色字
+  const txt='+'+gSum.toLocaleString('en-US');el.textContent=txt;
+  el.style.fontSize=txt.length>12?'15px':txt.length>10?'17px':txt.length>8?'19px':'';   // 位數多時縮小，避免超出框
 }
+let gSmall=0;
 const POP={0:[9,40,14],1:[14,70,24],2:[20,80,34],3:[34,150,60]};   // [字級, 顯示幀數, 上升距離]
 function drawPops(){
   ctx.textAlign='center';
