@@ -159,7 +159,7 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
   <div class="row"><label for="perfMon">效能監測</label><label class="chk"><input type="checkbox" id="perfMon">在畫面角落顯示（測試用）</label></div>
   <div class="stats" id="stats"></div>
-  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-Z</p>
+  <p class="note" style="text-align:center;margin:4px 0 0">版本 1210-A</p>
   <div class="sheetfoot"><div class="more" id="more">往下還有設定<i></i></div><button class="go" type="button" data-close>繼續</button></div>
 </section>
 
@@ -470,7 +470,8 @@ function impulse(sec,decay){                          // 自製殘響：一段�
 }
 function audio(){
   if(!AC){try{
-    AC=new (window.AudioContext||window.webkitAudioContext)();
+    const ACx=window.AudioContext||window.webkitAudioContext;
+    try{AC=new ACx({latencyHint:.04})}catch(e){AC=new ACx()}   // 音效緩衝約 40 毫秒：電腦一時忙碌也不會斷音（延遲小於人能察覺的範圍）
     const comp=AC.createDynamicsCompressor();comp.threshold.value=-18;comp.connect(AC.destination);
     master=AC.createGain();master.gain.value=vol.value/100;master.connect(comp);
     amb=AC.createGain();amb.connect(master);
@@ -810,14 +811,14 @@ function updateJP(){
 
 // ===== 每一幀的更新 =====
 function update(){
-  if(S.paused)return;                                 // 暫停：整個盤面凍結
+  if(S.paused){for(const b of balls){b.ox=b.x;b.oy=b.y}return}   // 暫停：整個盤面凍結
   hitBudget=3;                                        // 每幀最多 3 個撞釘聲，避免糊成一片
   if(rain&&++rainT%10===0)rainTick();
   if(AC)bgTick();                   // 雨勢跟著盤面上的珠子數量變化
   if((S.firing||auto.checked)&&S.cool<=0&&S.balls>0){launch();S.cool=3600/+rate.value}   // 60 幀 × 60 秒 ÷ 每分鐘顆數
   S.cool--;
   for(let i=balls.length-1;i>=0;i--){
-    const b=balls[i];let gone=false;
+    const b=balls[i];let gone=false;b.ox=b.x;b.oy=b.y;   // 記下這一步之前的位置，畫面用來做插值
     for(let s=0;s<SUB&&!gone;s++){
       step(b,1/SUB);
       const k=pocketHit(b);
@@ -873,9 +874,11 @@ function render(){
   ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.roundRect(150,H-26,60,18,6);ctx.fill();
   ctx.fillStyle='#fff';ctx.font='bold 10px sans-serif';ctx.fillText('OUT',180,H-13);
   for(const b of balls){
-    const g=ctx.createRadialGradient(b.x-1.5,b.y-1.5,.5,b.x,b.y,R);
+    // 插值：物理每秒算 60 次，螢幕可能每秒畫 120～144 次 → 依時間比例畫在兩步之間，任何更新率都平滑
+    const x=b.ox===undefined?b.x:b.ox+(b.x-b.ox)*ALPHA,y=b.oy===undefined?b.y:b.oy+(b.y-b.oy)*ALPHA;
+    const g=ctx.createRadialGradient(x-1.5,y-1.5,.5,x,y,R);
     g.addColorStop(0,'#fff');g.addColorStop(1,glass?'#5f6878':'#7d8590');
-    ctx.fillStyle=g;ctx.beginPath();ctx.arc(b.x,b.y,R,0,7);ctx.fill();
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,R,0,7);ctx.fill();
     if(glass){ctx.strokeStyle='rgba(20,25,40,.55)';ctx.lineWidth=1;ctx.stroke()}   // 玻璃模式加深珠子輪廓，和白色釘子區分
   }
 }
@@ -1177,11 +1180,11 @@ $('refill').addEventListener('click',()=>{S.balls+=250;S.start+=250;if(msg.textC
 const REDUCED=matchMedia('(prefers-reduced-motion:reduce)').matches,animBg=$('animBg');
 try{animBg.checked=localStorage.getItem('pachinko-animbg')==='1'}catch(e){}
 animBg.addEventListener('change',()=>{try{localStorage.setItem('pachinko-animbg',animBg.checked?'1':'0')}catch(e){}drawScene(true)});
-let last=performance.now(),acc=0,n=0;
+let last=performance.now(),acc=0,n=0;var ALPHA=1;
 function loop(now){
   acc+=Math.min(now-last,100);last=now;
   while(acc>=1000/60){update();acc-=1000/60}
-  render();
+  ALPHA=acc/(1000/60);render();
   tickScore();tickPower();
   if(++n%6===0)ui();
   if(glass&&animBg.checked&&n%2===0&&!REDUCED)drawScene(false);     // 動態背景才每兩幀重畫；預設是固定背景，完全不重畫
