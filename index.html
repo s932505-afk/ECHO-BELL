@@ -157,12 +157,15 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <div class="row"><label for="dropTone">撞釘音色</label><select id="dropTone"><option value="water" selected>水琴窟水滴</option><option value="furin">日本風鈴</option><option value="koshi">Koshi 風鈴</option></select><button id="dropTry" type="button">試聽</button></div>
   <div class="row"><label for="width">音場寬度</label><input type="range" id="width" min="0" max="100" value="80"></div>
   <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
+  <div class="row"><label for="perfMon">效能監測</label><label class="chk"><input type="checkbox" id="perfMon">在畫面角落顯示（測試用）</label></div>
   <div class="stats" id="stats"></div>
-  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-W</p>
+  <p class="note" style="text-align:center;margin:4px 0 0">版本 1209-X</p>
   <div class="sheetfoot"><div class="more" id="more">往下還有設定<i></i></div><button class="go" type="button" data-close>繼續</button></div>
 </section>
 
 <style>
+#perfBox{position:fixed;left:50%;transform:translateX(-50%);top:max(4px,env(safe-area-inset-top));z-index:60;font:11px/1.4 Outfit,"Noto Sans TC",sans-serif;color:rgba(220,255,230,.85);background:rgba(0,0,0,.45);padding:2px 8px;border-radius:8px;pointer-events:none;white-space:nowrap}
+#perfBox.warn{color:#ffb4a8}
 .overlay{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:24px;background:rgba(5,4,14,.35);transition:opacity .5s}
 .overlay.gone{opacity:0;pointer-events:none}
 .overlay .card{max-width:380px;padding:28px 24px;border-radius:28px;text-align:center}
@@ -515,8 +518,11 @@ function place(p,x,y,z,t){
   if(p.positionX){p.positionX.setValueAtTime(x,t);p.positionY.setValueAtTime(y,t);p.positionZ.setValueAtTime(z,t)}
   else p.setPosition(x,y,z);
 }
+const fixedOut=new Map();                             // 位置完全固定的聲音（發射聲、正中央的鈴）共用同一個 3D 定位元件：位置相同，輸出一模一樣，只是不必每次新建
 function out(pan,y=0,z=-.6,wet=true,bus=master){      // pan -1～1 對應左右，y 對應高低；bus：送到哪一條混音軌
-  const p=panner();place(p,pan*1.2,y,z,AC.currentTime);
+  const fixed=y===0&&z===-.6&&wet&&bus===master&&(pan===0||pan===-.8);
+  if(fixed&&fixedOut.has(pan))return fixedOut.get(pan);
+  const p=panner();if(fixed)fixedOut.set(pan,p);place(p,pan*1.2,y,z,AC.currentTime);
   p.connect(bus);if(wet)p.connect(verb);return p;
 }
 const whispers=[];                                    // 使用者自己錄的耳語音檔
@@ -1186,12 +1192,15 @@ ui();requestAnimationFrame(loop);
 // ============ 手機版專用 ============
 // ── 計分：撞釘的小分數一直跳，進洞爆大分；確變中全部 ×2 ──
 var SC={score:0,shown:0,best:0,pops:[]};
+let bestDirty=false;
+function saveBest(){if(!bestDirty)return;bestDirty=false;try{localStorage.setItem('pachinko-best',SC.best)}catch(e){}}
+setInterval(saveBest,8000);addEventListener('pagehide',saveBest);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveBest()});
 try{SC.best=+localStorage.getItem('pachinko-best')||0}catch(e){}
 function addScore(n,x,y,big){                          // big：0 撞釘、1 中獎項、2 進洞、3 大當たり
   if(S.kakuhen)n*=2;
   SC.score+=n;
   feedGain(n,big);
-  if(SC.score>SC.best){SC.best=SC.score;try{localStorage.setItem('pachinko-best',SC.best)}catch(e){}}
+  if(SC.score>SC.best){SC.best=SC.score;bestDirty=true}   // 不再每得一分就寫入手機儲存空間，改成定時與暫停時才存
 }
 function tickScore(){                                  // 總分像計數器一樣往上滾
   const d=SC.score-SC.shown;
@@ -1308,7 +1317,7 @@ matchMedia(`(resolution: ${window.devicePixelRatio||1}dppx)`).addEventListener?.
 var setOpen=false,outShown=false;
 const scrim=$('scrim');
 function closeSheets(){document.querySelectorAll('.sheet').forEach(x=>x.classList.remove('show'));scrim.classList.remove('show');setOpen=false;S.paused=false;calibrate()}   // 從暫停回來時重新校正：換了姿勢就暫停一下再繼續
-function openSheet(id){closeSheets();S.paused=true;$(id).classList.add('show');scrim.classList.add('show')}
+function openSheet(id){saveBest();closeSheets();S.paused=true;$(id).classList.add('show');scrim.classList.add('show')}
 function openBalls(empty){
   $('ballTitle').textContent=empty?'珠子用完了':'增加持玉';
   $('ballNote').textContent=empty?'選擇想再玩多久，就能繼續。':'選擇想玩多久，會依你目前的消耗速度換算成珠子數，也能當計時器。';
@@ -1333,7 +1342,31 @@ $('startBtn').addEventListener('click',async()=>{
   $('startOv').classList.add('gone');S.paused=false;calibrate();
 });
 
+
+// ── 效能監測（預設關閉；打開後每秒更新一次角落的小字，關閉時完全不運作）──
+(function(){
+  const box=document.createElement('div');box.id='perfBox';box.hidden=true;document.body.appendChild(box);
+  let on=false,last=0,frames=0,jank=0,jank10=[],nodes=0,t0=0;
+  const kinds=['createPanner','createOscillator','createGain','createBiquadFilter','createBufferSource'],orig={};
+  function wrap(w){kinds.forEach(k=>{const P=BaseAudioContext.prototype;if(w){orig[k]=P[k];P[k]=function(...a){nodes++;return orig[k].apply(this,a)}}else if(orig[k])P[k]=orig[k]})}
+  function tick(now){
+    if(!on)return;frames++;if(last&&now-last>50)jank++;last=now;
+    if(now-t0>=1000){
+      jank10.push(jank);if(jank10.length>10)jank10.shift();
+      const fps=Math.round(frames*1000/(now-t0)),j=jank10.reduce((a,b)=>a+b,0);
+      box.textContent=`${fps} fps · 卡頓 ${j}/10秒 · 音效元件 ${nodes}/秒${AC?' · '+AC.state:''}`;
+      box.className=fps<45||j>3?'warn':'';frames=0;jank=0;nodes=0;t0=now;
+    }
+    requestAnimationFrame(tick);
+  }
+  $('perfMon').addEventListener('change',e=>{
+    on=e.target.checked;box.hidden=!on;wrap(on);
+    if(on){last=0;frames=0;jank=0;jank10=[];nodes=0;t0=performance.now();box.textContent='測量中…';requestAnimationFrame(tick)}
+  });
+})();
+
 }
+
 
 </script>
 </body>
