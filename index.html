@@ -68,13 +68,11 @@ body{margin:0;overflow:hidden;background:#05040d;color:#fff;font:15px/1.45 "Noto
 .stage{flex:1;min-height:0;display:grid;place-items:center}
 .cab{position:relative;padding:6px;border-radius:28px;overflow:hidden;background:rgba(255,255,255,.06)}
 .cab::after{content:"";position:absolute;inset:-20%;pointer-events:none;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.13) 47%,rgba(255,255,255,.04) 52%,transparent 60%)}
-.cab canvas{display:block;touch-action:none;will-change:transform}
-body.flat #boxWall{display:none}
-#boxWall{position:absolute;inset:-8px;border-radius:32px;pointer-events:none;will-change:transform;box-shadow:inset 0 0 46px 20px rgba(3,1,14,.78),inset 0 0 12px 5px rgba(0,0,0,.5)}   /* 玻璃箱的內壁陰影：讓盤面看起來往內凹 */
+.cab canvas{display:block;touch-action:none}
 .mode{position:absolute;top:12px;right:14px;font-size:12px;padding:3px 10px;border-radius:99px;opacity:0;transition:opacity .3s;background:rgba(255,232,160,.85);color:#3a2a00;font-weight:700}
 .mode.on{opacity:1}
 </style>
-<div class="stage"><section class="cab gl"><canvas id="cv" aria-label="柏青哥盤面"></canvas><div id="boxWall" aria-hidden="true"></div><div id="mode" class="mode"></div></section></div>
+<div class="stage"><section class="cab gl"><canvas id="cv" aria-label="柏青哥盤面"></canvas><div id="mode" class="mode"></div></section></div>
 
 <style>
 .dock{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:10px}
@@ -153,7 +151,6 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <h2 id="setTitle">暫停中</h2>
   <p class="note">調整完按「繼續」回到遊戲。按「繼續」時會以當下的手機姿勢重新校正力道。</p>
   <div class="row"><label for="sceneSel">窗外景色</label><select id="sceneSel"><option value="cosmos">深邃宇宙</option><option value="nebula">星雲</option><option value="mars">火星</option><option value="blackhole">黑洞</option><option value="galaxy">螺旋星系</option><option value="night">夜景光點</option><option value="photo" disabled>我的照片（請先載入）</option></select><label class="file" for="photoFile">載入照片</label><input type="file" id="photoFile" accept="image/*" class="hidefile"><label class="chk"><input type="checkbox" id="animBg">動態背景（較耗電）</label></div>
-  <div class="row"><label for="depthOn">立體玻璃箱</label><label class="chk"><input type="checkbox" id="depthOn" checked>傾斜手機時盤面像在玻璃後面（試看版）</label></div>
   <div class="row"><label for="bgSel">背景音</label><select id="bgSel"><option value="off" selected>關閉</option><option value="ocean">海浪</option><option value="rain">雨</option><option value="white">白噪音</option><option value="pink">粉紅噪音</option><option value="brown">棕噪音</option><option value="file" disabled>自訂音檔</option></select><input type="range" id="bgVol" min="0" max="100" value="50" aria-label="背景音音量"><label class="chk"><input type="checkbox" id="rainOn">雨聲底層（隨珠子多寡輕輕起伏）</label></div>
   <div class="row"><label for="bf">頌缽音高</label><input type="range" id="bf" min="0" max="1000" value="460"><span id="bfv" class="bfv">262 Hz（C4）</span><label class="chk"><input type="checkbox" id="snap" checked>對齊音階</label><button id="ding" type="button">試聽</button></div>
   <div class="row"><label for="jpTone">大獎音色</label><select id="jpTone"><option value="handpan" selected>手碟</option><option value="kalimba">卡林巴</option><option value="bell">原本鈴聲</option></select><button id="jpTry" type="button">試聽</button></div>
@@ -162,7 +159,7 @@ button:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
   <div class="row"><label for="vol">總音量</label><input type="range" id="vol" min="0" max="100" value="60"><label class="chk"><input type="checkbox" id="snd" checked>音效</label></div>
   <div class="row"><label for="perfMon">效能監測</label><label class="chk"><input type="checkbox" id="perfMon">在畫面角落顯示（測試用）</label></div>
   <div class="stats" id="stats"></div>
-  <p class="note" style="text-align:center;margin:4px 0 0">版本 1212-A</p>
+  <p class="note" style="text-align:center;margin:4px 0 0">版本 1210-D</p>
   <div class="sheetfoot"><div class="more" id="more">往下還有設定<i></i></div><button class="go" type="button" data-close>繼續</button></div>
 </section>
 
@@ -249,7 +246,7 @@ const pockets=[
 const S={balls:250,start:250,fired:0,spins:0,hits:0,kakuhen:false,odds:45,queue:[],spin:null,jp:null,firing:false,cool:0};
 const balls=[];
 const $=id=>document.getElementById(id);
-const depthOn=document.getElementById('depthOn'),lcd=document.querySelector('.lcd'),power=$('power'),auto=$('auto'),rate=$('rate'),msg=$('msg'),reels=[$('r0'),$('r1'),$('r2')],holds=[...document.querySelectorAll('.hold i')];
+const lcd=document.querySelector('.lcd'),power=$('power'),auto=$('auto'),rate=$('rate'),msg=$('msg'),reels=[$('r0'),$('r1'),$('r2')],holds=[...document.querySelectorAll('.hold i')];
 
 // ===== 音效：全部用 Web Audio 即時合成，不需要音檔 =====
 let amb=null,BOWL=261.63,TUNE=1,AC=null,master=null,verb=null,hall=null,noise=null,hitBudget=0,voices=0,bowls=0;
@@ -934,7 +931,6 @@ function render(){
   for(const b of balls){
     // 插值：物理每秒算 60 次，螢幕可能每秒畫 120～144 次 → 依時間比例畫在兩步之間，任何更新率都平滑
     const x=b.ox===undefined?b.x:b.ox+(b.x-b.ox)*ALPHA,y=b.oy===undefined?b.y:b.oy+(b.y-b.oy)*ALPHA;
-    if(depthOn.checked){ctx.fillStyle='rgba(0,0,0,.4)';ctx.beginPath();ctx.arc(x+2.2-parX*2.6,y+3.2+parY*2,R*1.1,0,7);ctx.fill()}   // 珠子投在後板上的影子：跟著視差錯開，增加深度感
     const g=ctx.createRadialGradient(x-1.5,y-1.5,.5,x,y,R);
     g.addColorStop(0,'#fff');g.addColorStop(1,glass?'#5f6878':'#7d8590');
     ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,R,0,7);ctx.fill();
@@ -1240,25 +1236,11 @@ const REDUCED=matchMedia('(prefers-reduced-motion:reduce)').matches,animBg=$('an
 try{animBg.checked=localStorage.getItem('pachinko-animbg')==='1'}catch(e){}
 animBg.addEventListener('change',()=>{try{localStorage.setItem('pachinko-animbg',animBg.checked?'1':'0')}catch(e){}drawScene(true)});
 let last=performance.now(),acc=0,n=0;var ALPHA=1;
-// ── 立體玻璃箱（傾斜視差）──
-// 螢幕像一扇窗、盤面在窗後面：手機轉動時，窗後的盤面相對窗框往「你相對移動的方向」錯開，越深的層錯得越多
-// 只用 transform 移動元件（交給顯示卡合成），不重畫畫面，也不移動霧面玻璃後面的背景 → 幾乎不增加負擔
-let parTX=0,parTY=0,parX=0,parY=0,parLastX=99,parLastY=99;
-const cvEl=document.getElementById('cv'),boxWall=document.getElementById('boxWall');
-document.getElementById('depthOn').addEventListener('change',e=>document.body.classList.toggle('flat',!e.target.checked));
-function tickParallax(){
-  const on=document.getElementById('depthOn').checked;
-  parX+=((on?parTX:0)-parX)*.12;parY+=((on?parTY:0)-parY)*.12;          // 平滑跟隨，避免抖動
-  if(Math.abs(parX-parLastX)<.004&&Math.abs(parY-parLastY)<.004)return;  // 幾乎沒變就不更新
-  parLastX=parX;parLastY=parY;
-  cvEl.style.transform=`translate3d(${(-parX*7).toFixed(2)}px,${(parY*5).toFixed(2)}px,0)`;        // 盤面：中等深度
-  boxWall.style.transform=`translate3d(${(-parX*13).toFixed(2)}px,${(parY*10).toFixed(2)}px,0)`;     // 箱子後壁的陰影：最深
-}
 function loop(now){
   acc+=Math.min(now-last,100);last=now;
   while(acc>=1000/60){update();acc-=1000/60}
   ALPHA=acc/(1000/60);render();
-  tickScore();tickPower();tickParallax();
+  tickScore();tickPower();
   if(++n%6===0)ui();
   if(glass&&animBg.checked&&n%2===0&&!REDUCED)drawScene(false);     // 動態背景才每兩幀重畫；預設是固定背景，完全不重畫
   requestAnimationFrame(loop);
@@ -1357,13 +1339,11 @@ function calibrate(){needCal=true}
 function onTilt(e){
   if(e.beta==null||e.gamma==null)return;tiltSeen=true;
   const v=gravity(e.beta,e.gamma);
-  if(needCal){const flat=Math.abs(v[2])>.75;tiltRef={flat,a:tiltAngle(v,flat),b:e.beta};needCal=false}
+  if(needCal){const flat=Math.abs(v[2])>.75;tiltRef={flat,a:tiltAngle(v,flat)};needCal=false}
   let d=tiltAngle(v,tiltRef.flat)-tiltRef.a;
   if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;   // 角度跨過 ±180 度時接回來
   const deg=Math.max(-30,Math.min(30,d*180/Math.PI));
   pTarget=(deg+30)/60*100;
-  parTX=Math.max(-1,Math.min(1,d*180/Math.PI/25));                       // 立體玻璃箱：左右視差（±25 度到頂）
-  parTY=Math.max(-1,Math.min(1,(tiltRef.b-e.beta)/20));                  // 上下視差（±20 度到頂）
 }
 async function enableTilt(){
   const note=$('tiltNote');
